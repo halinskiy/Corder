@@ -322,7 +322,7 @@ export async function retitle(id: string): Promise<string> {
 export async function shareMeeting(
   id: string,
   clip?: { startMs: number; endMs: number },
-): Promise<string> {
+): Promise<{ url: string; video: boolean }> {
   // The backend does a verified push + audio upload + Worker call and blocks up
   // to 60s. Give the fetch its own ceiling so a wedged connection surfaces as a
   // retryable error instead of an endless "Creating link…" spinner.
@@ -335,12 +335,30 @@ export async function shareMeeting(
       body: clip ? JSON.stringify({ clip_start_ms: clip.startMs, clip_end_ms: clip.endMs }) : undefined,
       signal: ctrl.signal,
     });
-    const j = (await r.json().catch(() => ({}))) as { ok?: boolean; url?: string; error?: string };
+    const j = (await r.json().catch(() => ({}))) as { ok?: boolean; url?: string; error?: string; video?: boolean };
     if (!r.ok || !j.ok || !j.url) throw new Error(j.error || `HTTP ${r.status}`);
-    return j.url;
+    return { url: j.url, video: !!j.video };
   } finally {
     window.clearTimeout(timer);
   }
+}
+
+/// The share's screen video uploads in the background after the link exists.
+/// `none` = no video, or video sharing is unavailable.
+export interface ShareVideoStatus {
+  state: "preparing" | "uploading" | "done" | "failed" | "none";
+  progress?: number;
+  error?: string;
+}
+
+export async function shareVideoStatus(
+  id: string,
+  clip?: { startMs: number; endMs: number },
+): Promise<ShareVideoStatus> {
+  const q = clip ? `?clip_start_ms=${clip.startMs}&clip_end_ms=${clip.endMs}` : "";
+  const r = await fetch(`/api/meetings/${id}/share/video${q}`);
+  if (!r.ok) return { state: "none" };
+  return (await r.json()) as ShareVideoStatus;
 }
 
 /// Returns the cached summary or generates one on the spot (the

@@ -3620,6 +3620,8 @@ body.resizing { cursor: col-resize; user-select: none; }
   gap: 8px;
   justify-content: center;
 }
+.share-video { margin-top: 12px; }
+.share-video .update-status { margin: 0 0 8px; }
 .share-link-row {
   display: flex;
   align-items: center;

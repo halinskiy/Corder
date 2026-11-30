@@ -16,6 +16,13 @@ behaviour, not internal refactors.
 
 ### Fixed
 
+## [0.15.127] - 2026-11-30
+
+### Added
+
+- Shared links now carry the screen video. The link is ready right away, the video uploads in the background and the Share window shows its progress.
+- On the shared page the video plays at the top: click to play or pause, the timeline at the bottom seeks it, and the corner button opens it fullscreen. Scroll down while it plays and it follows you in a small window.
+
 ## [0.15.126] - 2026-11-05
 
 ### Fixed

@@ -195,7 +195,9 @@ body { margin: 0; }
   border-radius: var(--radius-window);
   /* The landing's window shadow, two layers. */
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.05), 0 18px 40px rgba(0, 0, 0, 0.07);
-  animation: sp-sheet-in 700ms var(--ease-out) both;
+  /* `backwards`, not `both`: a transform left on the sheet after the entrance
+     would become the containing block of the floating mini video (fixed). */
+  animation: sp-sheet-in 700ms var(--ease-out) backwards;
 }
 @keyframes sp-sheet-in {
   from { opacity: 0; transform: translateY(16px) scale(0.995); }
@@ -246,6 +248,78 @@ body { margin: 0; }
 .sp-tab:hover { color: var(--color-text); }
 .sp-tab.is-active { color: var(--color-text); border-bottom-color: var(--color-text); }
 .sp-tab:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; border-radius: 3px; }
+
+/* ── Screen video ──
+   Sits between the header and the tabs, full sheet width. `.sp-video` keeps
+   the slot in the flow; `.sp-video-frame` is what floats into the corner
+   (`.is-mini`) when it is scrolled away while playing, above the download
+   orb so the dock stays free. */
+.sp-video {
+  position: relative;
+  width: 100%;
+  margin: 0 0 32px;
+}
+/* Under a tabbed head (no divider, 18px padding) the head and the video would
+   sit 18px apart, closer than the video to the tabs; match the 32px. */
+.sp-doc-head--tabbed + .sp-video { margin-top: 14px; }
+.sp-video-frame {
+  position: absolute; inset: 0;
+  border-radius: var(--radius-window);
+  overflow: hidden;
+  background: #0e0e0d;
+  box-shadow: 0 0 0 1px var(--color-border);
+}
+.sp-video-frame video {
+  display: block;
+  width: 100%; height: 100%;
+  object-fit: contain;
+  background: #0e0e0d;
+  cursor: pointer;
+}
+.sp-video-frame.is-mini {
+  position: fixed; inset: auto;
+  z-index: 24;
+  right: var(--sp-inset);
+  bottom: calc(max(var(--sp-inset), calc(env(safe-area-inset-bottom, 0px) + 28px)) + var(--sp-orb) + 16px);
+  width: 320px;
+  aspect-ratio: 16 / 9;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12), 0 18px 40px rgba(0, 0, 0, 0.18);
+  animation: sp-video-mini-in 240ms var(--ease-out) both;
+}
+@keyframes sp-video-mini-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.96); }
+  to   { opacity: 1; transform: none; }
+}
+.sp-video-play {
+  position: absolute; left: 50%; top: 50%;
+  width: var(--sp-orb); height: var(--sp-orb);
+  margin: calc(var(--sp-orb) / -2) 0 0 calc(var(--sp-orb) / -2);
+  display: flex; align-items: center; justify-content: center;
+  border: 0; border-radius: var(--radius-pill);
+  background: var(--color-accent); color: #fff;
+  cursor: pointer;
+  transition: background-color 150ms var(--ease-out), transform 150ms var(--ease-out);
+}
+.sp-video-play:hover { background: var(--color-accent-hover); transform: scale(1.04); }
+.sp-video-play svg { width: 17px; height: 17px; margin-left: 2px; }
+.sp-video-fs {
+  position: absolute; right: 16px; bottom: 16px;
+  width: 40px; height: 40px;
+  display: flex; align-items: center; justify-content: center;
+  border: 0; border-radius: var(--radius-pill);
+  background: rgba(14, 14, 13, 0.56); color: #fff;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 150ms var(--ease-out), background-color 150ms var(--ease-out);
+}
+.sp-video-frame:hover .sp-video-fs,
+.sp-video-fs:focus-visible { opacity: 1; }
+.sp-video-fs:hover { background: rgba(14, 14, 13, 0.8); }
+.sp-video-fs svg { width: 18px; height: 18px; }
+.sp-video-play:focus-visible,
+.sp-video-fs:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+.is-mini .sp-video-fs { right: 8px; bottom: 8px; width: 32px; height: 32px; }
+@media (hover: none) { .sp-video-fs { opacity: 1; } }
 
 /* ── Summary tab ── */
 .sp-summary { animation: sp-turn-in 460ms var(--ease-out) both; }
@@ -655,6 +729,8 @@ body { margin: 0; }
   .sp-doc-title { font-size: 25px; }
   .sp-doc-meta { font-size: 13px; }
   .sp-turn { gap: 10px; padding: 8px; margin: 0 -8px; }
+  .sp-video { margin-bottom: 24px; }
+  .sp-video-frame.is-mini { width: 200px; }
   .sp-turn-text { font-size: 15.5px; }
   /* The dock keeps the play button and the track; the end clock is the first
      thing to go when there's no room. */
@@ -670,7 +746,7 @@ body { margin: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sp-sheet, .sp-turn, .sp-dock, .sp-orb, .sp-play-orb, .sp-tick, .sp-gate, .sp-gate-card { animation: none; }
+  .sp-sheet, .sp-turn, .sp-dock, .sp-orb, .sp-play-orb, .sp-tick, .sp-gate, .sp-gate-card, .sp-video-frame.is-mini { animation: none; }
   .sp-search { transition: none; }
   .sp-dock-head, .sp-dock-played { transition: none; }
 }

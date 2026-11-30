@@ -147,6 +147,54 @@ enum MediaExporter {
         return runExport(session, to: out) ? out : nil
     }
 
+    /// The video+audio `.mp4` for a share link, optionally cut to a clip range
+    /// (a clip must never ship the rest of the meeting). Same passthrough mux
+    /// as `videoWithAudio`, plus `shouldOptimizeForNetworkUse` so the moov atom
+    /// is up front and the browser can start playing and seek before the whole
+    /// file has arrived.
+    static func shareVideoMP4(meetingId id: String, videoPath: String, clip: (startMs: Int, endMs: Int)?) -> URL? {
+        let vURL = URL(fileURLWithPath: videoPath)
+        guard FileManager.default.fileExists(atPath: vURL.path) else { return nil }
+        guard let aURL = audioM4A(meetingId: id) else { return nil }
+        let name = clip.map { "share-\(id)-\($0.startMs)-\($0.endMs).mp4" } ?? "share-\(id).mp4"
+        let out = exportsDir(for: id).appendingPathComponent(name)
+        if isFresh(out, newerThan: [vURL, aURL]) { return out }
+        try? FileManager.default.removeItem(at: out)
+
+        let comp = AVMutableComposition()
+        let vAsset = AVURLAsset(url: vURL, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+        let aAsset = AVURLAsset(url: aURL, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+        guard let vSrc = vAsset.tracks(withMediaType: .video).first,
+              let aSrc = aAsset.tracks(withMediaType: .audio).first,
+              let vTrack = comp.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid),
+              let aTrack = comp.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
+        else {
+            FileLogger.log("MediaExporter: share video missing a source track for \(id)")
+            return nil
+        }
+        let vDur = vAsset.duration
+        do {
+            try vTrack.insertTimeRange(CMTimeRange(start: .zero, duration: vDur), of: vSrc, at: .zero)
+            vTrack.preferredTransform = vSrc.preferredTransform
+            let useDur = CMTimeMinimum(vDur, aAsset.duration)
+            try aTrack.insertTimeRange(CMTimeRange(start: .zero, duration: useDur), of: aSrc, at: .zero)
+        } catch {
+            FileLogger.log("MediaExporter: share video insert failed for \(id), \(error)")
+            return nil
+        }
+        guard let session = AVAssetExportSession(asset: comp, presetName: AVAssetExportPresetPassthrough) else { return nil }
+        session.outputFileType = .mp4
+        session.shouldOptimizeForNetworkUse = true
+        if let clip {
+            let full = CMTimeRange(start: .zero, duration: comp.duration)
+            let want = CMTimeRange(
+                start: CMTime(value: CMTimeValue(clip.startMs), timescale: 1000),
+                end: CMTime(value: CMTimeValue(clip.endMs), timescale: 1000))
+            session.timeRange = full.intersection(want)
+        }
+        return runExport(session, to: out) ? out : nil
+    }
+
     /// `video.mov` (silent) + `audio.wav` → one `.mp4` with an AAC audio
     /// track. Video passthrough, audio re-encoded (via the cached m4a).
     /// `videoPath` is the meeting's stored video location (the canonical

@@ -4,6 +4,7 @@ import { ShareTranscript } from "./ShareTranscript";
 import { ShareSummary } from "./ShareSummary";
 import { ShareChapters } from "./ShareChapters";
 import { SharePlayer } from "./SharePlayer";
+import { ShareVideo } from "./ShareVideo";
 import { ShareGate } from "./ShareGate";
 import { ShareDownload } from "./ShareDownload";
 import { ShareExport } from "./ShareExport";
@@ -40,7 +41,8 @@ export function SharePage() {
   const [query, setQuery] = React.useState("");
   const [readingMs, setReadingMs] = React.useState(0);
   const [tab, setTab] = React.useState<Tab>("transcript");
-  const audioRef = React.useRef<HTMLAudioElement>(null);
+  const mediaRef = React.useRef<HTMLMediaElement>(null);
+  const [videoFailed, setVideoFailed] = React.useState(false);
 
   React.useEffect(() => {
     const token = tokenFromLocation();
@@ -53,7 +55,7 @@ export function SharePage() {
   }, []);
 
   const seek = (sec: number) => {
-    const a = audioRef.current;
+    const a = mediaRef.current;
     if (!a) return;
     try { a.currentTime = sec; void a.play(); } catch { /* not seekable yet */ }
   };
@@ -87,6 +89,7 @@ export function SharePage() {
   }
 
   const { detail, chapters, ownerName, audioUrl } = share;
+  const videoUrl = videoFailed ? null : share.videoUrl;
   const started = new Date(detail.started_at);
   const q = query.trim().toLowerCase();
   const matchCount = q ? detail.segments.filter((s) => s.text.toLowerCase().includes(q)).length : null;
@@ -136,6 +139,14 @@ export function SharePage() {
               )}
             </p>
           </header>
+
+          {videoUrl && (
+            <ShareVideo
+              videoRef={mediaRef as React.RefObject<HTMLVideoElement>}
+              src={videoUrl}
+              onFailed={() => setVideoFailed(true)}
+            />
+          )}
 
           {showTabs && (
             <nav className="sp-tabs" aria-label="Sections">
@@ -189,8 +200,9 @@ export function SharePage() {
       </main>
 
       <SharePlayer
-        audioRef={audioRef}
+        mediaRef={mediaRef}
         audioUrl={audioUrl}
+        hasVideo={!!videoUrl}
         durationMs={detail.duration_ms ?? 0}
         currentTimeSec={currentTimeSec}
         onTimeUpdate={setCurrentTimeSec}

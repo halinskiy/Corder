@@ -148,6 +148,9 @@ enum ShareService {
             throw ShareError.workerFailed("unexpected response")
         }
         FileLogger.log("ShareService: created share for \(meetingId) -> \(urlStr)")
+        // 7. The screen video follows in the background; the page plays audio
+        //    until it lands (see ShareVideoUploader).
+        ShareVideoUploader.shared.start(meetingId: meetingId, videoPath: meeting.videoPath, clip: clip)
         return url
     }
 

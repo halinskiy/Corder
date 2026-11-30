@@ -61,6 +61,13 @@ enum NetworkPolicy {
         return try await transport.upload(for: request, fromFile: file)
     }
 
+    /// File upload with a per-task delegate (upload progress).
+    static func upload(for request: URLRequest, fromFile file: URL, channel: Channel,
+                       delegate: URLSessionTaskDelegate) async throws -> (Data, URLResponse) {
+        try require(channel)
+        return try await transport.upload(for: request, fromFile: file, delegate: delegate)
+    }
+
     static func download(for request: URLRequest, channel: Channel) async throws -> (URL, URLResponse) {
         try require(channel)
         return try await transport.download(for: request)

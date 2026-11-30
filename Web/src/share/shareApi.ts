@@ -25,6 +25,8 @@ interface ShareResponse {
   owner_name: string | null;
   expires_at: string;
   audio_url: string | null;
+  /// Set once the app's background video upload has landed.
+  video_url?: string | null;
 }
 
 export interface Share {
@@ -32,6 +34,7 @@ export interface Share {
   chapters: Array<{ startMs: number; title: string }>;
   ownerName: string | null;
   audioUrl: string | null;
+  videoUrl: string | null;
   expiresAt: string;
 }
 
@@ -82,7 +85,7 @@ export async function fetchShare(token: string): Promise<Share> {
     speakers,
     segments,
     has_audio: !!d.audio_url,
-    has_video: false,   // Phase 1 is audio-only
+    has_video: !!d.video_url,
   };
 
   const chapters = (d.chapters ?? [])
@@ -95,6 +98,7 @@ export async function fetchShare(token: string): Promise<Share> {
     chapters,
     ownerName: d.owner_name,
     audioUrl: d.audio_url,
+    videoUrl: d.video_url ?? null,
     expiresAt: d.expires_at,
   };
 }

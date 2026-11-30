@@ -264,6 +264,10 @@ interface Strings {
   share_btn_title?: string;
   share_clip_title?: string;
   share_clip_note?: string;
+  share_video_preparing?: string;
+  share_video_uploading?: string;
+  share_video_done?: string;
+  share_video_failed?: string;
   clip_enter?: string;
   clip_exit?: string;
   clip_hint?: string;
@@ -732,6 +736,10 @@ const en: Strings = {
   share_btn_title: "Share a link",
   share_clip_title: "Share this clip",
   share_clip_note: "Only the selected part is shared. Expires in 30 days.",
+  share_video_preparing: "Preparing video…",
+  share_video_uploading: "Uploading video · {p}%",
+  share_video_done: "Video is on the page.",
+  share_video_failed: "Video did not upload.",
   clip_enter: "Share a clip",
   clip_exit: "Cancel clip",
   clip_hint: "Click a line to start the clip.",

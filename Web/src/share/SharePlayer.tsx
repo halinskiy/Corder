@@ -28,10 +28,13 @@ import { displaySpeakerName } from "../format";
 const TICKS = 240;
 
 export function SharePlayer({
-  audioRef, audioUrl, durationMs, currentTimeSec, onTimeUpdate, onSeek, detail, readingMs,
+  mediaRef, audioUrl, hasVideo, durationMs, currentTimeSec, onTimeUpdate, onSeek, detail, readingMs,
 }: {
-  audioRef: React.RefObject<HTMLAudioElement>;
+  /// The page's one media element: the <video> in the sheet when the share
+  /// has video (ShareVideo renders it), else the hidden <audio> below.
+  mediaRef: React.RefObject<HTMLMediaElement>;
   audioUrl: string | null;
+  hasVideo: boolean;
   durationMs: number;
   currentTimeSec: number;
   onTimeUpdate: (sec: number) => void;
@@ -46,9 +49,34 @@ export function SharePlayer({
   const trackRef = React.useRef<HTMLDivElement>(null);
   const magRaf = React.useRef<number | null>(null);
 
+  // Listeners go on whichever element is live (the video mounts in the
+  // sheet, the audio here), so they are attached by hand, not as JSX props.
+  React.useEffect(() => {
+    const m = mediaRef.current;
+    if (!m) return;
+    const onPlay = () => setPlaying(true);
+    const onPause = () => setPlaying(false);
+    const onMeta = () => { if (isFinite(m.duration) && m.duration > 0) setDuration(m.duration); };
+    const onTime = () => onTimeUpdate(m.currentTime);
+    m.addEventListener("play", onPlay);
+    m.addEventListener("pause", onPause);
+    m.addEventListener("ended", onPause);
+    m.addEventListener("loadedmetadata", onMeta);
+    m.addEventListener("timeupdate", onTime);
+    setPlaying(!m.paused);
+    onMeta();
+    return () => {
+      m.removeEventListener("play", onPlay);
+      m.removeEventListener("pause", onPause);
+      m.removeEventListener("ended", onPause);
+      m.removeEventListener("loadedmetadata", onMeta);
+      m.removeEventListener("timeupdate", onTime);
+    };
+  }, [mediaRef, hasVideo, audioUrl, onTimeUpdate]);
+
   const togglePlay = () => {
-    const a = audioRef.current;
-    if (!a || !audioUrl) return;
+    const a = mediaRef.current;
+    if (!a || (!audioUrl && !hasVideo)) return;
     if (a.paused) {
       if (a.error || a.readyState === 0) { try { a.load(); } catch { /* ignore */ } }
       a.play().catch(() => {});
@@ -237,20 +265,14 @@ export function SharePlayer({
         <span className="sp-dock-time sp-dock-time--end">{fmt(duration)}</span>
       </div>
 
-      <audio
-        ref={audioRef}
-        src={audioUrl ?? undefined}
-        preload="auto"
-        style={{ display: "none" }}
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-        onEnded={() => setPlaying(false)}
-        onLoadedMetadata={(e) => {
-          const d = (e.target as HTMLAudioElement).duration;
-          if (isFinite(d) && d > 0) setDuration(d);
-        }}
-        onTimeUpdate={(e) => onTimeUpdate((e.target as HTMLAudioElement).currentTime)}
-      />
+      {!hasVideo && (
+        <audio
+          ref={mediaRef as React.RefObject<HTMLAudioElement>}
+          src={audioUrl ?? undefined}
+          preload="auto"
+          style={{ display: "none" }}
+        />
+      )}
     </>
   );
 }

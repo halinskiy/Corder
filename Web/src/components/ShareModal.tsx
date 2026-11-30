@@ -1,6 +1,6 @@
 import React from "react";
 import { Loader2, X, Copy, Check } from "lucide-react";
-import { shareMeeting } from "../api";
+import { shareMeeting, shareVideoStatus, type ShareVideoStatus } from "../api";
 import type { T } from "../i18n";
 
 declare global {
@@ -52,6 +52,7 @@ export function ShareModal({ meetingId, onClose, clip, t }: Props) {
   const [error, setError] = React.useState("");
   const [copied, setCopied] = React.useState(false);
   const [leaving, setLeaving] = React.useState(false);
+  const [video, setVideo] = React.useState<ShareVideoStatus | null>(null);
   const cardRef = React.useRef<HTMLDivElement | null>(null);
   const leaveTimer = React.useRef<number | null>(null);
 
@@ -71,8 +72,13 @@ export function ShareModal({ meetingId, onClose, clip, t }: Props) {
 
   const create = React.useCallback(() => {
     setState("loading");
+    setVideo(null);
     shareMeeting(meetingId, clip)
-      .then((u) => { setUrl(u); setState("ready"); })
+      .then((r) => {
+        setUrl(r.url);
+        setState("ready");
+        if (r.video) setVideo({ state: "preparing" });
+      })
       .catch((e) => {
         setError((e && (e as Error).message) || "Could not create the link.");
         setState("error");
@@ -80,6 +86,20 @@ export function ShareModal({ meetingId, onClose, clip, t }: Props) {
   }, [meetingId, clip]);
 
   React.useEffect(() => { create(); }, [create]);
+
+  // The video uploads after the link exists; poll its progress while the
+  // modal is open. The link already works meanwhile (audio until it lands).
+  const videoBusy = video?.state === "preparing" || video?.state === "uploading";
+  React.useEffect(() => {
+    if (!videoBusy) return;
+    let alive = true;
+    const id = window.setInterval(() => {
+      shareVideoStatus(meetingId, clip)
+        .then((v) => { if (alive) setVideo(v.state === "none" ? null : v); })
+        .catch(() => {});
+    }, 1000);
+    return () => { alive = false; window.clearInterval(id); };
+  }, [videoBusy, meetingId, clip]);
 
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
@@ -232,8 +252,29 @@ export function ShareModal({ meetingId, onClose, clip, t }: Props) {
           </div>
         )}
 
+        {state === "ready" && video && (
+          <div className="share-video">
+            <div className={"update-status" + (video.state === "failed" ? " error" : "")}>
+              {video.state === "preparing" && (t.share_video_preparing ?? "Preparing video…")}
+              {video.state === "uploading" &&
+                (t.share_video_uploading ?? "Uploading video · {p}%")
+                  .replace("{p}", String(Math.floor((video.progress ?? 0) * 100)))}
+              {video.state === "done" && (t.share_video_done ?? "Video is on the page.")}
+              {video.state === "failed" && (t.share_video_failed ?? "Video did not upload.")}
+            </div>
+            {videoBusy && (
+              <div className="update-progress">
+                <div
+                  className="update-progress-fill"
+                  style={{ width: `${Math.round((video.progress ?? 0) * 100)}%` }}
+                />
+              </div>
+            )}
+          </div>
+        )}
+
         <div className="update-actions">
-          {state === "error" && (
+          {(state === "error" || video?.state === "failed") && (
             <button type="button" className="update-primary" onClick={create}>
               <span className="update-primary-label">{t.share_retry ?? "Try again"}</span>
             </button>

@@ -120,6 +120,9 @@ enum Routes {
         server.post["/api/meetings/:id/share"] = { req in
             shareMeeting(id: req.params[":id"] ?? "", body: Data(req.body), repo: repo)
         }
+        server.get["/api/meetings/:id/share/video"] = { req in
+            shareVideoStatus(id: req.params[":id"] ?? "", query: req.queryParams)
+        }
         server.post["/api/meetings/:id/retranscribe"] = { req in
             retranscribe(id: req.params[":id"] ?? "", repo: repo)
         }
@@ -1258,9 +1261,27 @@ enum Routes {
         let url = outcome?.url
         let errorMsg = outcome?.error
         if let url {
-            return jsonResponse(["ok": true, "url": url])
+            let st = ShareVideoUploader.shared.state(meetingId: id, clip: clip)
+            return jsonResponse(["ok": true, "url": url, "video": st != nil && st != .unavailable])
         }
         return jsonResponse(["ok": false, "error": errorMsg ?? "Could not create the link."])
+    }
+
+    /// Progress of the share's background video upload, polled by the Share
+    /// modal. `state` is preparing / uploading / done / failed / none.
+    private static func shareVideoStatus(id: String, query: [(String, String)]) -> HttpResponse {
+        var clip: ShareService.Clip?
+        if let s = query.first(where: { $0.0 == "clip_start_ms" }).flatMap({ Int($0.1) }),
+           let e = query.first(where: { $0.0 == "clip_end_ms" }).flatMap({ Int($0.1) }) {
+            clip = ShareService.Clip(startMs: s, endMs: e)
+        }
+        switch ShareVideoUploader.shared.state(meetingId: id, clip: clip) {
+        case .preparing?: return jsonResponse(["state": "preparing"])
+        case .uploading(let p)?: return jsonResponse(["state": "uploading", "progress": p])
+        case .done?: return jsonResponse(["state": "done"])
+        case .failed(let m)?: return jsonResponse(["state": "failed", "error": m])
+        case .unavailable?, nil: return jsonResponse(["state": "none"])
+        }
     }
 
     private static func submitLogs() -> HttpResponse {
