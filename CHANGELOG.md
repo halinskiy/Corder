@@ -16,6 +16,12 @@ behaviour, not internal refactors.
 
 ### Fixed
 
+## [0.15.128] - 2026-12-01
+
+### Changed
+
+- Video in shared links is about four times smaller, so it uploads and opens faster. For now it is available to a limited set of accounts.
+
 ## [0.15.127] - 2026-11-30
 
 ### Added

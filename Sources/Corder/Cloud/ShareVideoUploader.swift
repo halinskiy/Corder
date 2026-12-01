@@ -21,7 +21,8 @@ final class ShareVideoUploader: @unchecked Sendable {
         case uploading(Double)
         case done
         case failed(String)
-        /// The Worker has no B2 configured (503): nothing to show.
+        /// The Worker has no B2 configured (503) or the user is not an admin
+        /// (403): nothing to show.
         case unavailable
     }
 
@@ -47,6 +48,8 @@ final class ShareVideoUploader: @unchecked Sendable {
     /// Returns false when the meeting has no video on disk.
     @discardableResult
     func start(meetingId: String, videoPath: String, clip: ShareService.Clip?) -> Bool {
+        // Video in share links is admin-only for now; the Worker refuses others (403).
+        guard AppSettings.isAdmin else { return false }
         guard !videoPath.isEmpty, FileManager.default.fileExists(atPath: videoPath) else { return false }
         let k = Self.key(meetingId, clip)
         let begin: Bool = lock.withLock {
@@ -110,7 +113,7 @@ final class ShareVideoUploader: @unchecked Sendable {
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, resp) = try await NetworkPolicy.data(for: req, channel: .share)
         let status = (resp as? HTTPURLResponse)?.statusCode ?? -1
-        if status == 503 { throw UploadError.unavailable }
+        if status == 503 || status == 403 { throw UploadError.unavailable }
         struct SignResp: Decodable { let ok: Bool; let exists: Bool?; let upload_url: String? }
         guard (200..<300).contains(status),
               let signed = try? JSONDecoder().decode(SignResp.self, from: data), signed.ok else {

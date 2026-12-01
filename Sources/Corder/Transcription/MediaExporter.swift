@@ -156,43 +156,135 @@ enum MediaExporter {
         let vURL = URL(fileURLWithPath: videoPath)
         guard FileManager.default.fileExists(atPath: vURL.path) else { return nil }
         guard let aURL = audioM4A(meetingId: id) else { return nil }
-        let name = clip.map { "share-\(id)-\($0.startMs)-\($0.endMs).mp4" } ?? "share-\(id).mp4"
+        // "v2": re-encoded. A passthrough copy cached by 0.15.127 must not be reused.
+        let name = clip.map { "share-v2-\(id)-\($0.startMs)-\($0.endMs).mp4" } ?? "share-v2-\(id).mp4"
         let out = exportsDir(for: id).appendingPathComponent(name)
         if isFresh(out, newerThan: [vURL, aURL]) { return out }
         try? FileManager.default.removeItem(at: out)
 
-        let comp = AVMutableComposition()
         let vAsset = AVURLAsset(url: vURL, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
         let aAsset = AVURLAsset(url: aURL, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+        var range = CMTimeRange(start: .zero, duration: CMTimeMinimum(vAsset.duration, aAsset.duration))
+        if let clip {
+            range = range.intersection(CMTimeRange(
+                start: CMTime(value: CMTimeValue(clip.startMs), timescale: 1000),
+                end: CMTime(value: CMTimeValue(clip.endMs), timescale: 1000)))
+        }
+        guard range.duration > .zero else { return nil }
+        let tmp = out.deletingLastPathComponent()
+            .appendingPathComponent(".\(UUID().uuidString)-\(out.lastPathComponent)")
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        guard encodeShareVideo(video: vAsset, audio: aAsset, range: range, to: tmp) else { return nil }
+        do {
+            try FileManager.default.moveItem(at: tmp, to: out)
+            return out
+        } catch {
+            FileLogger.log("MediaExporter: share video move failed for \(id), \(error)")
+            return nil
+        }
+    }
+
+    /// Re-encodes the screen video for a share link: H.264 High at constant
+    /// quality 0.5, a keyframe every 10 s (the recording keeps one every 4 s
+    /// at up to 1.7 Mbps). Measured on a real 36 min call: 81 MB → 21 MB
+    /// (about 35 MB per hour), text as sharp as the source, 43 s to encode.
+    /// The 16 kHz AAC audio is copied as is. faststart, so the page can start
+    /// playing and seek before the end loads.
+    private static func encodeShareVideo(video vAsset: AVAsset, audio aAsset: AVAsset, range: CMTimeRange, to out: URL) -> Bool {
         guard let vSrc = vAsset.tracks(withMediaType: .video).first,
               let aSrc = aAsset.tracks(withMediaType: .audio).first,
-              let vTrack = comp.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid),
-              let aTrack = comp.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
+              let aFormat = aSrc.formatDescriptions.first
         else {
-            FileLogger.log("MediaExporter: share video missing a source track for \(id)")
-            return nil
+            FileLogger.log("MediaExporter: share video missing a source track")
+            return false
         }
-        let vDur = vAsset.duration
         do {
-            try vTrack.insertTimeRange(CMTimeRange(start: .zero, duration: vDur), of: vSrc, at: .zero)
-            vTrack.preferredTransform = vSrc.preferredTransform
-            let useDur = CMTimeMinimum(vDur, aAsset.duration)
-            try aTrack.insertTimeRange(CMTimeRange(start: .zero, duration: useDur), of: aSrc, at: .zero)
+            let vReader = try AVAssetReader(asset: vAsset)
+            let aReader = try AVAssetReader(asset: aAsset)
+            vReader.timeRange = range
+            aReader.timeRange = range
+            let vOut = AVAssetReaderTrackOutput(track: vSrc, outputSettings: [
+                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+            ])
+            vOut.alwaysCopiesSampleData = false
+            let aOut = AVAssetReaderTrackOutput(track: aSrc, outputSettings: nil)
+            aOut.alwaysCopiesSampleData = false
+            guard vReader.canAdd(vOut), aReader.canAdd(aOut) else { return false }
+            vReader.add(vOut)
+            aReader.add(aOut)
+
+            let size = vSrc.naturalSize
+            let writer = try AVAssetWriter(outputURL: out, fileType: .mp4)
+            writer.shouldOptimizeForNetworkUse = true
+            let vIn = AVAssetWriterInput(mediaType: .video, outputSettings: [
+                AVVideoCodecKey: AVVideoCodecType.h264,
+                AVVideoWidthKey: Int(size.width) & ~1,
+                AVVideoHeightKey: Int(size.height) & ~1,
+                AVVideoCompressionPropertiesKey: [
+                    // Constant quality drives the size (the bitrate is a ceiling for
+                    // busy screens). 0.5 keeps small UI text as sharp as the source.
+                    AVVideoQualityKey: 0.5,
+                    AVVideoAverageBitRateKey: 300_000,
+                    AVVideoExpectedSourceFrameRateKey: 10,
+                    AVVideoMaxKeyFrameIntervalKey: 100,
+                    AVVideoMaxKeyFrameIntervalDurationKey: 10,
+                    AVVideoAllowFrameReorderingKey: true,
+                    AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
+                ] as [String: Any],
+            ])
+            vIn.transform = vSrc.preferredTransform
+            vIn.expectsMediaDataInRealTime = false
+            let aIn = AVAssetWriterInput(mediaType: .audio, outputSettings: nil, sourceFormatHint: aFormat as! CMFormatDescription)
+            aIn.expectsMediaDataInRealTime = false
+            guard writer.canAdd(vIn), writer.canAdd(aIn) else { return false }
+            writer.add(vIn)
+            writer.add(aIn)
+
+            guard vReader.startReading(), aReader.startReading(), writer.startWriting() else {
+                FileLogger.log("MediaExporter: share video could not start, \(String(describing: vReader.error ?? aReader.error ?? writer.error))")
+                return false
+            }
+            writer.startSession(atSourceTime: range.start)
+
+            let group = DispatchGroup()
+            let pump = { (input: AVAssetWriterInput, output: AVAssetReaderTrackOutput, queue: String) in
+                group.enter()
+                input.requestMediaDataWhenReady(on: DispatchQueue(label: queue)) {
+                    while input.isReadyForMoreMediaData {
+                        guard writer.status == .writing, let buf = output.copyNextSampleBuffer() else {
+                            input.markAsFinished()
+                            group.leave()
+                            return
+                        }
+                        if !input.append(buf) {
+                            input.markAsFinished()
+                            group.leave()
+                            return
+                        }
+                    }
+                }
+            }
+            pump(vIn, vOut, "corder.share-video.v")
+            pump(aIn, aOut, "corder.share-video.a")
+            group.wait()
+
+            let done = DispatchSemaphore(value: 0)
+            if vReader.status == .failed || aReader.status == .failed || writer.status != .writing {
+                writer.cancelWriting()
+                FileLogger.log("MediaExporter: share video encode failed, \(String(describing: vReader.error ?? aReader.error ?? writer.error))")
+                return false
+            }
+            writer.finishWriting { done.signal() }
+            done.wait()
+            guard writer.status == .completed else {
+                FileLogger.log("MediaExporter: share video finish failed, \(String(describing: writer.error))")
+                return false
+            }
+            return true
         } catch {
-            FileLogger.log("MediaExporter: share video insert failed for \(id), \(error)")
-            return nil
+            FileLogger.log("MediaExporter: share video setup failed, \(error)")
+            return false
         }
-        guard let session = AVAssetExportSession(asset: comp, presetName: AVAssetExportPresetPassthrough) else { return nil }
-        session.outputFileType = .mp4
-        session.shouldOptimizeForNetworkUse = true
-        if let clip {
-            let full = CMTimeRange(start: .zero, duration: comp.duration)
-            let want = CMTimeRange(
-                start: CMTime(value: CMTimeValue(clip.startMs), timescale: 1000),
-                end: CMTime(value: CMTimeValue(clip.endMs), timescale: 1000))
-            session.timeRange = full.intersection(want)
-        }
-        return runExport(session, to: out) ? out : nil
     }
 
     /// `video.mov` (silent) + `audio.wav` → one `.mp4` with an AAC audio
