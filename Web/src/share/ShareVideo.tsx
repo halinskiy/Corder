@@ -9,10 +9,12 @@ import React from "react";
 /// while playing, the frame floats in the corner above the dock so the picture
 /// stays in sight while reading; pausing puts it back.
 export function ShareVideo({
-  videoRef, src, onFailed,
+  videoRef, src, resumeAt, onFailed,
 }: {
   videoRef: React.RefObject<HTMLVideoElement>;
   src: string;
+  /// Swapped in mid-listen: continue from the audio's position.
+  resumeAt?: { sec: number; play: boolean } | null;
   /// The video can't play (unsupported, gone): the page falls back to audio.
   onFailed: () => void;
 }) {
@@ -85,6 +87,8 @@ export function ShareVideo({
           onLoadedMetadata={(e) => {
             const v = e.currentTarget;
             if (v.videoWidth > 0 && v.videoHeight > 0) setRatio(v.videoWidth / v.videoHeight);
+            if (resumeAt && resumeAt.sec > 0) v.currentTime = resumeAt.sec;
+            if (resumeAt?.play) v.play().catch(() => {});
           }}
         />
         {!playing && (

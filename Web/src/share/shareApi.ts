@@ -27,6 +27,10 @@ interface ShareResponse {
   audio_url: string | null;
   /// Set once the app's background video upload has landed.
   video_url?: string | null;
+  /// Fresh share by an owner who attaches video, upload not landed yet:
+  /// HEAD `video_poll_url` until it answers 200.
+  video_pending?: boolean;
+  video_poll_url?: string;
 }
 
 export interface Share {
@@ -35,6 +39,8 @@ export interface Share {
   ownerName: string | null;
   audioUrl: string | null;
   videoUrl: string | null;
+  /// Where the video will be once its upload lands (see `video_pending`).
+  videoPendingUrl: string | null;
   expiresAt: string;
 }
 
@@ -99,6 +105,7 @@ export async function fetchShare(token: string): Promise<Share> {
     ownerName: d.owner_name,
     audioUrl: d.audio_url,
     videoUrl: d.video_url ?? null,
+    videoPendingUrl: d.video_pending ? (d.video_poll_url ?? null) : null,
     expiresAt: d.expires_at,
   };
 }

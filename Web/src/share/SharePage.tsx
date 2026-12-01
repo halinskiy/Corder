@@ -54,6 +54,26 @@ export function SharePage() {
     return () => { alive = false; };
   }, []);
 
+  // The link was opened while the owner's video was still uploading: check
+  // every 15 s (for at most 30 min) and swap the video in once it lands,
+  // carrying over the audio's position and play state.
+  const pendingUrl = share?.videoPendingUrl ?? null;
+  const [resumeAt, setResumeAt] = React.useState<{ sec: number; play: boolean } | null>(null);
+  React.useEffect(() => {
+    if (!pendingUrl) return;
+    let tries = 0;
+    const id = window.setInterval(async () => {
+      if (++tries > 120) { window.clearInterval(id); return; }
+      const r = await fetch(pendingUrl, { method: "HEAD" }).catch(() => null);
+      if (!r || !r.ok) return;
+      window.clearInterval(id);
+      const a = mediaRef.current;
+      setResumeAt(a ? { sec: a.currentTime, play: !a.paused } : null);
+      setShare((s) => (s ? { ...s, videoUrl: pendingUrl, videoPendingUrl: null } : s));
+    }, 15000);
+    return () => window.clearInterval(id);
+  }, [pendingUrl]);
+
   const seek = (sec: number) => {
     const a = mediaRef.current;
     if (!a) return;
@@ -144,6 +164,7 @@ export function SharePage() {
             <ShareVideo
               videoRef={mediaRef as React.RefObject<HTMLVideoElement>}
               src={videoUrl}
+              resumeAt={resumeAt}
               onFailed={() => setVideoFailed(true)}
             />
           )}
