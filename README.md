@@ -3,12 +3,12 @@
 **Corder is a free, open source meeting recorder for macOS.** It records both system audio and your microphone on a Mac, as two separate tracks, so no bot joins your Zoom, Google Meet, Microsoft Teams, FaceTime, Discord or Slack call. Transcription runs locally on your Mac, and the recordings stay on your laptop.
 
 - **Open source:** GPL-3.0, native Swift. Read the capture code in `Sources/Corder/Capture/` and the transcription code in `Sources/Corder/Transcription/`.
-- **Local transcription:** Whisper large-v3-turbo through WhisperKit, free and unlimited (1.5 GB model, downloaded once). 40+ languages, detected automatically.
+- **Local transcription:** Whisper large-v3-turbo through WhisperKit, unlimited on the free plan (free account, 1.5 GB model download once). 40+ languages, detected automatically.
 - **Speaker labels without uploading audio to the cloud:** your mic track is you, and the system track is split into speakers on your Mac.
-- **Also included:** summaries and chapters (with a free account), search, screen video alongside the audio, and meeting detection.
+- **Also on the free plan:** summaries, chapters, search, screen video alongside the audio, and meeting detection.
 - **Your files:** audio and transcripts stay on the Mac until you delete them. With an account, the transcript text also syncs to it. Export Markdown or JSON, plus the audio and video.
-- **What leaves the Mac:** the audio is not uploaded for transcription. With an account, titles, summaries and chapters are written by Google Gemini from the transcript text (or by a local model through Ollama or LM Studio, if you pick one), and the transcript text syncs to your account unless you turn sync off. Local only mode in Settings blocks all of it.
-- **Price:** free. There are no paid plans.
+- **When audio leaves the Mac:** paid plans transcribe in the cloud. A signed in free account uses the cloud (up to 2 hours a month) only when the Mac cannot run the model. Titles, summaries and chapters are written by a cloud model (Google Gemini) from the transcript text.
+- **Plans:** Pro $3/month or $29/year (25 hours of cloud transcription a month), Max $7/month or $69/year (250 hours). Launch prices.
 - **Requirements:** macOS 14.2 or later, Apple Silicon (M1 and newer). No Windows, no phone app, no live captions, no team workspace.
 - **Looking for something like Granola, but free and open source?** See how Corder compares at [getcorder.com/compare](https://getcorder.com/compare/). Download at [getcorder.com](https://getcorder.com).
 
@@ -26,11 +26,12 @@
   side, then merged by start-time. This is the fix for the "it merged
   my words with the other person's during silence" class of bugs that
   you get when you mix both streams and ask one model to guess. The
-  transcriber is WhisperKit running Whisper large-v3-turbo on your
-  Mac (Apple Silicon).
+  transcriber is on-device WhisperKit (Apple Silicon, $0) or Groq's
+  hosted Whisper-large-v3-turbo; the cloud audio is processed and not
+  retained for training.
 - **Caches the raw transcript** by audio MD5, so re-mapping speakers
   (e.g. after the clarify banner pins a count) and re-transcribes
-  after a Dropbox archive don't run the model again.
+  after a Dropbox archive don't re-bill the cloud transcription.
 - **Rename & pin**, right-click a session to rename or pin it (pinned
   sessions float to a group at the top, marked with a gold dot); the
   header title is click-to-edit too.
@@ -49,10 +50,13 @@
 
 Grain, Otter and Fireflies transcribe in the cloud, and Fireflies
 sends its notetaker bot into the call by default. Corder runs on
-your machine, never joins anything, and transcribes on-device
-(Apple Silicon Whisper), so the audio does not leave your Mac.
-Summaries, titles and chapters use Google Gemini on the transcript text,
-or a local model if you choose one.
+your machine, never joins anything, and can transcribe entirely
+on-device (Apple Silicon Whisper) so no audio ever leaves your Mac.
+When a transcript runs in the cloud instead (paid tiers, or the free
+tier's fallback when the Mac cannot run the model), only the audio for
+that one call is sent through our relay to a Whisper provider (Groq,
+then Cloudflare Workers AI, then OpenAI Whisper) for that one job.
+Summaries, titles and chapters use Google Gemini on the transcript text.
 
 ## Install
 
@@ -84,11 +88,10 @@ First launch:
    only for **Microphone**; **Screen Recording** is requested only when
    you turn on screen video (and, because macOS grants it on the next
    launch, that prompt offers to quit-and-relaunch or record audio only).
-3. Transcription runs on-device on Apple Silicon at no cost. The first
-   transcript starts once the 1.5 GB model has downloaded; you can
-   record meanwhile. Signed out, the app keeps up to 2 recordings at a
-   time; a free account (profile menu) removes that cap. The app reads
-   no API key from disk.
+3. Transcription runs on-device on Apple Silicon at no cost. Signed
+   out, the app keeps up to 2 recordings at a time; a free account
+   (profile menu) removes that cap. The cloud transcriber also needs
+   you to be signed in. The app no longer reads any API key from disk.
 
 ## Configuration
 
@@ -102,9 +105,8 @@ are copied by `scripts/bootstrap.sh`; fill them in by hand.
 ```
 
 Neither file is required for normal use. On-device transcription needs
-nothing, and the cloud text features (titles, summaries, chapters)
-authenticate through a hosted proxy with your account session (no
-provider key on disk). `dropbox.json`
+nothing, and the cloud transcriber authenticates through a hosted
+proxy with your account session (no provider key on disk). `dropbox.json`
 is only for optional archival, it silently skips when absent. `gemini_key`
 is a legacy dev/admin escape hatch for the admin-only Gemini path, not
 the default route. Read [`docs/SECURITY.md`](docs/SECURITY.md) for how
@@ -140,8 +142,8 @@ engine and the on-device transcription pipeline is that you do not have to
 take that on trust. Read `Sources/Corder/Capture/` and
 `Sources/Corder/Transcription/` and check.
 
-The hosted backend (the Cloudflare Worker that proxies the cloud text
-features and share links) is a separate, closed component and is not part
-of this repository.
+The hosted backend (the Cloudflare Worker that proxies cloud transcription
+and meters usage) is a separate, closed component and is not part of this
+repository.
 
 Issues and pull requests are welcome.
