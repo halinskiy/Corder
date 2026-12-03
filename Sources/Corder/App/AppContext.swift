@@ -612,16 +612,6 @@ enum AppSettings {
         UserDefaults.standard.set(v, forKey: kIsAdmin)
     }
 
-    /// Corder is free since 0.15.129: transcription runs on the Mac for
-    /// everyone. Only admins and subscriptions bought before the switch
-    /// (tier pro/max, kept until the user cancels) may send audio to a
-    /// cloud transcriber. Everyone else is strictly on-device: no first
-    /// transcript bridge, no slow-Mac rescue, no "model unavailable" cloud
-    /// fallback. The Worker enforces the same rule server-side.
-    static var cloudTranscriptionAllowed: Bool {
-        isAdmin || userTier == .pro || userTier == .max
-    }
-
     static var isPro: Bool {
         if userTier == .pro || userTier == .max { return true }
         guard let k = licenceKey else { return false }

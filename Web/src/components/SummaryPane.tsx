@@ -150,7 +150,12 @@ export function SummaryPane({ detail, onToast, readOnly = false, t }: Props) {
       <div className="summary-wrap summary-wrap-empty">
         <SummaryBanner
           title={t.summary_empty_title}
-          body={t.summary_locked_body ?? "Summaries are not available for this account right now."}
+          body={t.summary_locked_body ?? "Summaries are a Pro feature."}
+          action={{
+            label: t.pricing_upgrade ?? "Upgrade",
+            onClick: () => (window as unknown as { corderOpenExternal?: (u: string) => void }).corderOpenExternal?.("https://getcorder.com/#pricing"),
+            accent: true,
+          }}
         />
       </div>
     );

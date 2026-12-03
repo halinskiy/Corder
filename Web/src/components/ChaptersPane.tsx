@@ -134,7 +134,12 @@ export function ChaptersPane({ detail, onSeek, currentTimeSec = 0, onToast, t }:
       <div className="summary-wrap summary-wrap-empty">
         <ChaptersBanner
           title={t.chapters_empty_title ?? "Chapters appear here"}
-          body={t.chapters_locked_body ?? "Chapters are not available for this account right now."}
+          body={t.chapters_locked_body ?? "Chapters are a Pro feature."}
+          action={{
+            label: t.pricing_upgrade ?? "Upgrade",
+            onClick: () => (window as unknown as { corderOpenExternal?: (u: string) => void }).corderOpenExternal?.("https://getcorder.com/#pricing"),
+            accent: true,
+          }}
         />
       </div>
     );
