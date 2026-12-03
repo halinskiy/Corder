@@ -164,7 +164,7 @@ enum WhisperTranscriber {
             case .quotaOrBilling(let msg):     return msg
             case .network(let msg):            return msg
             case .splitFailed(let msg):        return "Whisper split failed: \(msg)"
-            case .tierRequired:                return "Cloud models need Pro or Max."
+            case .tierRequired:                return "Cloud transcription is not available for this account."
             }
         }
     }

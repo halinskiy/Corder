@@ -16,6 +16,14 @@ behaviour, not internal refactors.
 
 ### Fixed
 
+## [0.15.129] - 2026-12-03
+
+### Changed
+
+- Corder is now free for everyone. Transcription runs on your Mac and the audio is not uploaded.
+- On a fresh install you can record right away; the transcript starts as soon as the transcription model finishes downloading.
+- Upgrade buttons and plan offers are gone. If you already pay for Pro or Max, nothing changes for you until you cancel.
+
 ## [0.15.128] - 2026-12-01
 
 ### Changed

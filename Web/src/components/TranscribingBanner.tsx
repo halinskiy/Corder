@@ -120,16 +120,11 @@ function resolveUpsell(s: Settings | null, u: Usage | null): UpsellKind {
         : "whisper"
       : explicit;
 
-  if (effective === "whisperLocal") {
-    return tier === "free" ? "speed" : "best";
-  }
-
-  if (tier === "pro") {
-    const limit = u.advanced.limit_seconds;
-    const used = u.advanced.used_seconds;
-    const spent = limit !== null && used >= limit;
-    if (spent) return "unlimited";
-  }
+  // Corder is free and on-device since 0.15.129: nothing to sell. Only a
+  // subscription bought before the switch still has cloud transcription,
+  // so it alone gets the "switch to cloud" hint when it runs locally.
+  if (effective === "whisperLocal" && tier !== "free") return "best";
+  void u;
   return null;
 }
 
@@ -283,11 +278,6 @@ export function TranscribingBanner({ meetingId, startedAtMs, progress, stage, mo
       }
       return;
     }
-    // Pricing modal hidden for now, upgrade upsells route straight to
-    // the pricing section on getcorder.com (in-app modal disabled until
-    // the purchase flow is finalised). Re-enable the in-app modal by
-    // dispatching `corder-open-pricing` again.
-    (window as unknown as { corderOpenExternal?: (u: string) => void }).corderOpenExternal?.("https://getcorder.com/#pricing");
   };
 
   // English fallbacks live next to the consumer because i18n.ts marks

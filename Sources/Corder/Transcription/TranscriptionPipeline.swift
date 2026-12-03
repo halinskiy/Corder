@@ -319,7 +319,12 @@ final class TranscriptionPipeline {
         // An explicit on-device run (MCP "local") must never hand the audio
         // to the cloud: no first-transcript bridge, no slow-Mac rescue, no
         // "model unavailable" fallback. It waits for the model instead.
-        if forced == .whisperLocal || AppSettings.localOnly { strictLocalMeetings.insert(meetingId) }
+        // Since 0.15.129 every user without a cloud entitlement (guests and
+        // free accounts) is strict on-device too: the model download is
+        // awaited instead of bridging to the cloud.
+        if forced == .whisperLocal || AppSettings.localOnly || !AppSettings.cloudTranscriptionAllowed {
+            strictLocalMeetings.insert(meetingId)
+        }
         defer { strictLocalMeetings.remove(meetingId) }
         let userPick = NetworkPolicy.transcriptionProvider(forced ?? AppSettings.transcriptionProvider)
         var effective = userPick
@@ -915,7 +920,7 @@ final class TranscriptionPipeline {
                     } else {
                         FileLogger.log("transcribe(): whisperLocal + legacy mix on Free, no cloud diarizer available")
                         TranscriptionErrors.record(meetingId: meetingId,
-                                                   message: "This archived recording needs a cloud model to separate speakers. Upgrade to Pro.")
+                                                   message: "This archived recording has lost its original tracks, so it can no longer be transcribed again.")
                         throw WhisperTranscriber.WhisperError.tierRequired
                     }
                 }
@@ -2056,7 +2061,7 @@ final class TranscriptionPipeline {
         FileLogger.log("Whisper tier-gate: cloud refused, falling back to whisperLocal for \(meetingId)")
         AppSettings.clearTranscriptionProviderOverride()
         TranscriptionErrors.record(meetingId: meetingId,
-                                   message: "Cloud models need Pro or Max. Using local model.")
+                                   message: "Cloud transcription is not available for this account, so this was transcribed on your Mac.")
         guard LocalWhisperTranscriber.isAvailable() else {
             throw WhisperTranscriber.WhisperError.tierRequired
         }
@@ -2497,7 +2502,7 @@ final class TranscriptionPipeline {
                 } else {
                     FileLogger.log("LocalWhisper: Intel + Free, no local model and no cloud allowed")
                     TranscriptionErrors.record(meetingId: meetingId,
-                                               message: "The on-device model needs Apple Silicon. Upgrade to Pro for cloud transcription.")
+                                               message: "The on-device model needs a Mac with Apple Silicon.")
                     throw WhisperTranscriber.WhisperError.tierRequired
                 }
             }
