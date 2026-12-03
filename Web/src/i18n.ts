@@ -334,6 +334,8 @@ interface Strings {
   trans_upsell_best_title?: string;
   trans_upsell_best_desc?: string;
   trans_upsell_best_cta?: string;
+  trans_upsell_near_title?: string;
+  trans_upsell_near_desc?: string;
   trans_upsell_unlimited_title?: string;
   trans_upsell_unlimited_desc?: string;
   trans_upsell_unlimited_cta?: string;
@@ -792,8 +794,10 @@ const en: Strings = {
   trans_upsell_best_title: "Try our best model",
   trans_upsell_best_desc: "Cloud transcription is faster and more accurate. Included in your plan.",
   trans_upsell_best_cta: "Switch to cloud",
-  trans_upsell_unlimited_title: "Upgrade for unlimited",
-  trans_upsell_unlimited_desc: "You're out of Pro cloud hours this month.",
+  trans_upsell_near_title: "{used} of {limit} cloud hours used",
+  trans_upsell_near_desc: "They renew on {date}.",
+  trans_upsell_unlimited_title: "Your cloud hours are used up",
+  trans_upsell_unlimited_desc: "They renew on {date}.",
   trans_upsell_unlimited_cta: "Upgrade to Max",
 
   clarify_question: "How many people were on the call?",

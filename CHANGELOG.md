@@ -16,6 +16,12 @@ behaviour, not internal refactors.
 
 ### Fixed
 
+## [0.15.132] - 2026-12-03
+
+### Changed
+
+- Pro: Corder now tells you when 80% of this month's cloud hours are used and when they run out, with the date they renew and an option to move to Max.
+
 ## [0.15.131] - 2026-12-03
 
 ### Fixed

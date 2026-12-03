@@ -12,35 +12,6 @@ import {
 } from "../api";
 import type { T } from "../i18n";
 
-/// One-shot random sparkle field generated on mount. Each entry is a
-/// `<span>` with its own position, font size, animation delay, and
-/// peak opacity, together they read as a natural twinkling cluster
-/// instead of the synchronous six-star ring the `.update-pill` uses.
-/// Memoized so a re-render (every 1 s from the timer) doesn't reshuffle
-/// the positions and re-trigger every animation.
-interface SparkleSpec {
-  top: string;
-  left: string;
-  size: number;
-  delay: number;
-  peak: number;
-  duration: number;
-}
-function makeSparkleField(count: number): SparkleSpec[] {
-  const out: SparkleSpec[] = [];
-  for (let i = 0; i < count; i++) {
-    out.push({
-      top: (Math.random() * 88) + "%",
-      left: (Math.random() * 96) + "%",
-      size: 3 + Math.random() * 7,
-      delay: Math.random() * 3,
-      peak: 0.25 + Math.random() * 0.7,
-      duration: 1.8 + Math.random() * 1.6,
-    });
-  }
-  return out;
-}
-
 interface Props {
   meetingId: string;
   /// Unix-ms timestamp the backend stamped when the pipeline first
@@ -77,7 +48,7 @@ interface Props {
   t: T;
 }
 
-type UpsellKind = "speed" | "best" | "unlimited" | null;
+type UpsellKind = "speed" | "best" | "nearLimit" | "unlimited" | null;
 /// Just the concrete upsell variants, `null` is the "nothing to push"
 /// sentinel and isn't a valid map key. Split out so the snooze record
 /// can be typed as `Partial<Record<UpsellSlot, number>>` without
@@ -90,7 +61,9 @@ type UpsellSlot = Exclude<UpsellKind, null>;
 ///   • Paid + whisperLocal       → "best"      (flip provider to cloud,
 ///                                              no tier upgrade, the user
 ///                                              already paid for cloud)
-///   • Pro + cloud bucket spent  → "unlimited" (push Max)
+///   • Pro + 80% of cloud hours  → "nearLimit" (warn ahead, offer Max)
+///   • Pro + cloud bucket spent  → "unlimited" (runs moved to the Mac,
+///                                              offer Max or next month)
 /// Note: we deliberately do NOT push Gemini. Whisper is cheaper per
 /// minute on our side, so moving a Pro user off Whisper costs us money
 /// without sharper output. The "best model" upsell flips a Max/Pro
@@ -120,17 +93,34 @@ function resolveUpsell(s: Settings | null, u: Usage | null): UpsellKind {
         : "whisper"
       : explicit;
 
-  if (effective === "whisperLocal") {
-    return tier === "free" ? "speed" : "best";
-  }
-
+  // Pro cloud hours first: past the cap the pipeline quietly switches to
+  // the on-device model (TranscriptionPipeline), and this strip is where
+  // the user learns that, and what to do about it.
   if (tier === "pro") {
     const limit = u.advanced.limit_seconds;
     const used = u.advanced.used_seconds;
-    const spent = limit !== null && used >= limit;
-    if (spent) return "unlimited";
+    if (limit !== null && limit > 0) {
+      if (used >= limit) return "unlimited";
+      if (used >= limit * 0.8 && effective !== "whisperLocal") return "nearLimit";
+    }
+  }
+
+  if (effective === "whisperLocal") {
+    return tier === "free" ? "speed" : "best";
   }
   return null;
+}
+
+/// Puts this month's numbers into an upsell line: `{used}` and `{limit}` in
+/// whole cloud hours, `{date}` the day the hours come back ("Jan 1").
+function fill(text: string, u: Usage | null): string {
+  const limit = u?.advanced.limit_seconds ?? 0;
+  const used = Math.min(u?.advanced.used_seconds ?? 0, limit);
+  const date = u ? new Date(u.resets_at_ms).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "";
+  return text
+    .replace("{used}", String(Math.floor(used / 3600)))
+    .replace("{limit}", String(Math.round(limit / 3600)))
+    .replace("{date}", date);
 }
 
 /// Headline for the current pipeline step. Unknown or missing (an older
@@ -212,7 +202,6 @@ export function TranscribingBanner({ meetingId, startedAtMs, progress, stage, mo
     catch { /* server write failed, next render will reconcile on the next /api/settings poll */ }
   }, []);
 
-  const sparkles = React.useMemo(() => makeSparkleField(28), []);
 
   React.useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
@@ -307,10 +296,16 @@ export function TranscribingBanner({ meetingId, startedAtMs, progress, stage, mo
           desc: t.trans_upsell_best_desc ?? "Cloud transcription is faster and more accurate. Included in your plan.",
           cta: t.trans_upsell_best_cta ?? "Switch to cloud",
         }
+      : upsell === "nearLimit"
+      ? {
+          title: fill(t.trans_upsell_near_title ?? "{used} of {limit} cloud hours used", usage),
+          desc: fill(t.trans_upsell_near_desc ?? "They renew on {date}.", usage),
+          cta: t.trans_upsell_unlimited_cta ?? "Upgrade to Max",
+        }
       : upsell === "unlimited"
       ? {
-          title: t.trans_upsell_unlimited_title ?? "Upgrade for unlimited",
-          desc: t.trans_upsell_unlimited_desc ?? "You're out of Pro cloud hours this month.",
+          title: t.trans_upsell_unlimited_title ?? "Your cloud hours are used up",
+          desc: fill(t.trans_upsell_unlimited_desc ?? "They renew on {date}.", usage),
           cta: t.trans_upsell_unlimited_cta ?? "Upgrade to Max",
         }
       : null;
@@ -440,23 +435,6 @@ export function TranscribingBanner({ meetingId, startedAtMs, progress, stage, mo
             className="update-pill trans-upsell-cta"
             onClick={onUpsell}
           >
-            <span className="trans-upsell-sparkles" aria-hidden>
-              {sparkles.map((sp, i) => (
-                <span
-                  key={i}
-                  style={{
-                    top: sp.top,
-                    left: sp.left,
-                    fontSize: `${sp.size}px`,
-                    animationDelay: `${sp.delay}s`,
-                    animationDuration: `${sp.duration}s`,
-                    ["--sparkle-peak" as string]: sp.peak,
-                  } as React.CSSProperties}
-                >
-                  ✦
-                </span>
-              ))}
-            </span>
             <span className="update-pill-text">{upsellCopy.cta}</span>
           </button>
         </div>
