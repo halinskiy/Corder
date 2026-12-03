@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+@preconcurrency import Supabase
 
 /// Polls the Corder Worker's `/news` feed and posts a macOS banner
 /// the first time an unseen news item appears. Tap on the banner
@@ -50,11 +51,30 @@ enum NewsPoller {
         var req = URLRequest(url: endpoint)
         req.cachePolicy = .reloadIgnoringLocalCacheData
         req.timeoutInterval = 10
+        // Signed in: the Worker adds the items for this plan (pro, max…).
+        // Without the token it serves only audience "all".
+        if let jwt = (try? await SupabaseClientHolder.shared.auth.session)?.accessToken, !jwt.isEmpty {
+            req.setValue("Bearer \(jwt)", forHTTPHeaderField: "Authorization")
+        }
         guard let (data, resp) = try? await NetworkPolicy.data(for: req, channel: .news),
               let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode),
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let items = obj["items"] as? [[String: Any]] else { return nil }
-        return items
+        let tier = AppSettings.userTier
+        return items.filter { isForTier($0["audience"] as? String, tier) }
+    }
+
+    /// Second wall behind the Worker's filter: a system banner about a plan
+    /// must never reach someone on another plan.
+    nonisolated static func isForTier(_ audience: String?, _ tier: UserTier) -> Bool {
+        switch audience ?? "all" {
+        case "all": return true
+        case "free": return tier == .free
+        case "pro": return tier == .pro
+        case "max": return tier == .max
+        case "paid": return tier != .free
+        default: return false
+        }
     }
 
     private static var timer: Timer?

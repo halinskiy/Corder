@@ -119,7 +119,20 @@ enum AppPaths {
             let named = recordingsDir.appendingPathComponent(name, isDirectory: true)
             if FileManager.default.fileExists(atPath: named.path) { return named }
         }
-        return recordingsDir.appendingPathComponent(meetingId, isDirectory: true)
+        return recordingsDir.appendingPathComponent(safeComponent(meetingId), isDirectory: true)
+    }
+
+    /// A meeting id as ONE folder name. Ids are UUIDs, but they also arrive
+    /// from URL paths of the local API, and a `..` or `/` there must never
+    /// leave the recordings folder (`DELETE /api/meetings/..` used to remove
+    /// the whole account folder, `..%2F..` any folder of the user).
+    static func safeComponent(_ id: String) -> String {
+        let cleaned = id
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "\\", with: "_")
+            .replacingOccurrences(of: "\0", with: "")
+        if cleaned.isEmpty || cleaned == "." || cleaned == ".." { return "_invalid_id_" }
+        return cleaned
     }
 
     /// Filesystem-safe folder name for a recording: `yyyy-MM-dd_HH-mm Title`

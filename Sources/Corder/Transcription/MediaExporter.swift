@@ -25,7 +25,7 @@ enum MediaExporter {
     private static func exportsDir(for id: String) -> URL {
         let base = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("corder-exports", isDirectory: true)
-            .appendingPathComponent(id, isDirectory: true)
+            .appendingPathComponent(AppPaths.safeComponent(id), isDirectory: true)
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         return base
     }

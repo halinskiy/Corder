@@ -48,11 +48,23 @@ enum Routes {
             // ":<port>". A bare `hasPrefix("http://127.0.0.1")` would also
             // match an attacker-registrable `http://127.0.0.1.evil.com`, so
             // require the next char to be a port separator or end-of-string.
-            let loopbackBases = ["http://127.0.0.1", "http://localhost", "http://[::1]"]
-            let loopback = loopbackBases.contains { o == $0 || o.hasPrefix($0 + ":") }
-            if loopback { return nil }
+            // Only Corder's own origin: the same loopback host on THIS port.
+            // Any other localhost port is another program's page (a dev
+            // server, a local web app) and must not drive Corder.
+            let p = port()
+            let ownOrigins = ["http://127.0.0.1:\(p)", "http://localhost:\(p)", "http://[::1]:\(p)"]
+            if p != 0 && ownOrigins.contains(o) { return nil }
             FileLogger.log("Routes: rejected cross-origin \(method) \(req.path) (Origin=\(origin))")
             return .raw(403, "Forbidden", nil, nil)
+        }
+        // Session guard: every route outside the static bundle, the OAuth
+        // callback and /mcp needs this launch's cookie (see LocalSession).
+        server.middleware.append { req in
+            if LocalSession.isOpenPath(req.path) || LocalSession.accepts(cookieHeader: req.headers["cookie"]) {
+                return nil
+            }
+            FileLogger.log("Routes: rejected \(req.method) \(req.path) without a session")
+            return .raw(401, "Unauthorized", nil, nil)
         }
         server.get["/"] = { _ in serveIndex() }
         server.get["/index.html"] = { _ in serveIndex() }
@@ -1991,7 +2003,10 @@ enum Routes {
 
     private static func deleteMeeting(id: String, repo: MeetingRepository) -> HttpResponse {
         guard !id.isEmpty else { return .badRequest(.text("missing meeting id")) }
-        if let m = try? repo.meeting(id: id), Self.isLiveCapture(meeting: m) {
+        // Only a meeting that exists may take files with it: the id comes
+        // from the URL, and the folder is derived from it.
+        guard let existing = try? repo.meeting(id: id) else { return .notFound }
+        if Self.isLiveCapture(meeting: existing) {
             // Deleting the folder under a running capture loses the audio and
             // leaves the writers failing; stop the recording first.
             return .raw(409, "Conflict", nil, nil)

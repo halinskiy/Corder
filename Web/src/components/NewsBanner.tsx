@@ -50,6 +50,8 @@ export function NewsBanner({
     if (aud === "all") return true;
     if (aud === "paid") return paid;
     if (aud === "free") return !paid;
+    if (aud === "pro") return tier === "pro";
+    if (aud === "max") return tier === "max";
     return false;
   });
   if (!visible) return null;

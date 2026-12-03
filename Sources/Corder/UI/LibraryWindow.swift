@@ -916,7 +916,16 @@ final class LibraryWindow: NSWindowController {
             AppSettings.setScreenGrantedSticky(false)
         }
         if webView.url == nil {
-            webView.load(URLRequest(url: serverURL))
+            // The API answers only with this launch's session cookie, so it
+            // must be in the store before the first request goes out.
+            let request = URLRequest(url: serverURL)
+            if let cookie = LocalSession.cookie(host: serverURL.host ?? "127.0.0.1") {
+                webView.configuration.websiteDataStore.httpCookieStore.setCookie(cookie) { [weak self] in
+                    self?.webView.load(request)
+                }
+            } else {
+                webView.load(request)
+            }
         }
         // Switch out of LSUIElement-only mode so the window appears in the Dock
         // and ⌘Tab. We flip back to .accessory when the window closes.

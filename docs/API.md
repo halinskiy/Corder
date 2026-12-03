@@ -1,17 +1,26 @@
 # Local HTTP API
 
 The Swift backend runs a Swifter HTTP server on `127.0.0.1:<random-port>`
-that serves the React frontend bundle and a JSON API. Every endpoint
-below is reachable only from localhost, with no authentication; the
-trust boundary is the macOS user account.
+that serves the React frontend bundle and a JSON API, reachable only from
+localhost.
+
+> **Session cookie (since 0.15.131).** Every path except the static bundle
+> (`/`, `/index.html`, `/assets/<file>`, `/avatar.jpg`, `/icon.svg`,
+> `/favicon.ico`), the OAuth callback `/auth/callback` and `/mcp` answers
+> `401` unless the request carries `Cookie: corder_session=<token>`. The
+> token is random per launch and lives only in memory; the app puts it into
+> the Library web view's cookie store natively (HttpOnly, SameSite=Strict)
+> before the first load and never serves it over HTTP. Any local process can
+> reach the port, so without it any of them could start a recording with
+> Corder's permissions or read the library. Integrations use `/mcp` with
+> the bearer token from `mcp.json`. See `Sources/Corder/Server/LocalSession.swift`.
 
 > **CSRF Origin guard.** A `server.middleware` rejects any
 > state-changing request (POST / PUT / PATCH / DELETE) whose `Origin`
-> header is present AND is not loopback, with a `403 Forbidden`. Loopback
-> means exactly `http://127.0.0.1`, `http://localhost`, or `http://[::1]`,
-> optionally followed by `:` + port (the next char must be `:` or
-> end-of-string, so `http://127.0.0.1.evil.com` is NOT treated as
-> loopback). GET / HEAD, requests with no `Origin` (native
+> header is present AND is not Corder's own origin, with a `403 Forbidden`.
+> Own origin means exactly `http://127.0.0.1:<port>`, `http://localhost:<port>`
+> or `http://[::1]:<port>` with the server's current port (since 0.15.131;
+> before, any localhost port passed). GET / HEAD, requests with no `Origin` (native
 > clients), and loopback-Origin requests (the WKWebView app's own
 > traffic) all pass. This closes cross-site POSTs from a browser tab to
 > `start` / `stop` / `archive` / etc. while the local port is up.

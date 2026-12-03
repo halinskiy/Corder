@@ -412,7 +412,7 @@ export interface NewsItem {
   cta_action?: NewsAction;
   secondary_label?: string;
   secondary_action?: NewsAction;
-  audience?: "all" | "free" | "paid";
+  audience?: "all" | "free" | "paid" | "pro" | "max";
   dismissible?: boolean;
 }
 

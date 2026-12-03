@@ -41,3 +41,20 @@ final class NewsPollerTests: XCTestCase {
         XCTAssertEqual(cached?.first?["id"] as? String, "news-1")
     }
 }
+
+final class NewsAudienceTests: XCTestCase {
+    func test_planNewsReachesOnlyThatPlan() {
+        XCTAssertTrue(NewsPoller.isForTier(nil, .free))
+        XCTAssertTrue(NewsPoller.isForTier("all", .max))
+        XCTAssertTrue(NewsPoller.isForTier("pro", .pro))
+        XCTAssertFalse(NewsPoller.isForTier("pro", .free))
+        XCTAssertFalse(NewsPoller.isForTier("pro", .max))
+        XCTAssertTrue(NewsPoller.isForTier("max", .max))
+        XCTAssertFalse(NewsPoller.isForTier("max", .pro))
+        XCTAssertTrue(NewsPoller.isForTier("paid", .pro))
+        XCTAssertFalse(NewsPoller.isForTier("paid", .free))
+        XCTAssertTrue(NewsPoller.isForTier("free", .free))
+        XCTAssertFalse(NewsPoller.isForTier("free", .pro))
+        XCTAssertFalse(NewsPoller.isForTier("staff", .max))
+    }
+}

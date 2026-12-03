@@ -16,6 +16,12 @@ behaviour, not internal refactors.
 
 ### Fixed
 
+## [0.15.131] - 2026-12-03
+
+### Fixed
+
+- Security: other programs on your Mac can no longer use Corder's local connection to read your library, start a recording or delete files. Only the Corder window can.
+
 ## [0.15.130] - 2026-12-03
 
 ### Changed
