@@ -1,15 +1,16 @@
 # Corder
 
-A macOS meeting recorder + transcriber for people who hate that Grain
-and Otter ship audio to a third party and bake their bot into the
-call. Corder runs as your local app, never invites a bot, and
-transcribes either fully on-device (Apple Silicon Whisper, $0,
-nothing leaves your Mac) or through a single cloud Whisper provider
-you opted into.
+**Corder is a free, open source meeting recorder for macOS.** It records both system audio and your microphone on a Mac, as two separate tracks, so no bot joins your Zoom, Google Meet, Microsoft Teams, FaceTime, Discord or Slack call. Transcription runs locally on your Mac, and the recordings stay on your laptop.
 
-Download the app at [getcorder.com](https://getcorder.com).
-
-> Status-bar app. macOS 14.2 or newer, Apple Silicon only (the binary is arm64).
+- **Open source:** GPL-3.0, native Swift. Read the capture code in `Sources/Corder/Capture/` and the transcription code in `Sources/Corder/Transcription/`.
+- **Local transcription:** Whisper large-v3-turbo through WhisperKit, unlimited on the free plan (free account, 1.5 GB model download once). 40+ languages, detected automatically.
+- **Speaker labels without uploading audio to the cloud:** your mic track is you, and the system track is split into speakers on your Mac.
+- **Also on the free plan:** summaries, chapters, search, screen video alongside the audio, and meeting detection.
+- **Your files:** audio and transcripts stay on the Mac until you delete them. With an account, the transcript text also syncs to it. Export Markdown or JSON, plus the audio and video.
+- **When audio leaves the Mac:** paid plans transcribe in the cloud. A signed in free account uses the cloud (up to 2 hours a month) only when the Mac cannot run the model. Titles, summaries and chapters are written by a cloud model (Google Gemini) from the transcript text.
+- **Plans:** Pro $3/month or $29/year (25 hours of cloud transcription a month), Max $7/month or $69/year (250 hours). Launch prices.
+- **Requirements:** macOS 14.2 or later, Apple Silicon (M1 and newer). No Windows, no phone app, no live captions, no team workspace.
+- **Looking for something like Granola, but free and open source?** See how Corder compares at [getcorder.com/compare](https://getcorder.com/compare/). Download at [getcorder.com](https://getcorder.com).
 
 ## What it does
 
@@ -47,8 +48,8 @@ Download the app at [getcorder.com](https://getcorder.com).
 
 ## Why
 
-Off-the-shelf meeting tools (Grain, Otter, Fireflies) ship audio to
-their own servers and join the call as a participant. Corder runs on
+Grain, Otter and Fireflies transcribe in the cloud, and Fireflies
+sends its notetaker bot into the call by default. Corder runs on
 your machine, never joins anything, and can transcribe entirely
 on-device (Apple Silicon Whisper) so no audio ever leaves your Mac.
 When a transcript runs in the cloud instead (paid tiers, or the free
@@ -87,9 +88,10 @@ First launch:
    only for **Microphone**; **Screen Recording** is requested only when
    you turn on screen video (and, because macOS grants it on the next
    launch, that prompt offers to quit-and-relaunch or record audio only).
-3. Transcription runs on-device on Apple Silicon at no cost. For the
-   cloud transcriber, sign in from the profile menu (optional); the app
-   no longer reads any API key from disk.
+3. Transcription runs on-device on Apple Silicon at no cost. Signed
+   out, the app keeps up to 2 recordings at a time; a free account
+   (profile menu) removes that cap. The cloud transcriber also needs
+   you to be signed in. The app no longer reads any API key from disk.
 
 ## Configuration
 
