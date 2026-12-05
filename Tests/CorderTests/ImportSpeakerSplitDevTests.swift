@@ -19,7 +19,7 @@ final class ImportSpeakerSplitDevTests: XCTestCase {
         print("SPLIT asr sec \(Date().timeIntervalSince(t0))")
         let timed = raw.filter { $0.hasWordTiming }.count
         print("SPLIT raw turns \(raw.count), word-timed \(timed)")
-        let diar = try await SpeakerDiarizer.shared.diarize(wavURL: url, numSpeakers: nil)
+        let diar = try await SpeakerDiarizer.shared.diarize(wavURL: url, numSpeakers: Int(ProcessInfo.processInfo.environment["CORDER_SPLIT_N"] ?? ""))
         for d in diar { print("SPLIT diar \(d.speakerId) \(d.startMs)-\(d.endMs)") }
         let out = await TranscriptionPipeline.mergeSentenceSplitSpeakers(
             TranscriptionPipeline.attributeByOverlap(asr: raw, diar: diar))

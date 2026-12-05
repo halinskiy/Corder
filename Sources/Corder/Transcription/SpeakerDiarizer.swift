@@ -58,33 +58,73 @@ actor SpeakerDiarizer {
 
     private let gate = AsyncSemaphore(value: 1)
 
+    /// A prepared manager for `key` (0 = auto). Two stay warm at most: the
+    /// auto one and the last exact count, since an auto run that finds a
+    /// phantom re-runs at an exact count right after (see below).
+    private func manager(for key: Int) async throws -> OfflineDiarizerManager {
+        if let warm = managers[key] { return warm }
+        let config = key >= 1
+            ? OfflineDiarizerConfig().withSpeakers(exactly: key)
+            : OfflineDiarizerConfig()
+        let mgr = OfflineDiarizerManager(config: config)
+        // Downloads (~130 MB) only on the very first run ever;
+        // afterwards loads from ~/Library/Application Support cache
+        // (Core ML compile + prewarm, seconds).
+        if NetworkPolicy.allows(.auxiliaryModels) {
+            try await NetworkPolicy.withAuxiliaryModels { try await mgr.prepareModels() }
+        } else {
+            mgr.initialize(models: try CachedDiarizerModels.load())
+        }
+        // Each manager holds its own copy of the Core ML models, and over
+        // weeks of clarify-banner counts (auto, 2, 3, 4…) they piled up in
+        // memory. Keep the auto one plus ONE exact count; a different
+        // exact count recompiles, seconds.
+        managers = managers.filter { $0.key == 0 }
+        managers[key] = mgr
+        return mgr
+    }
+
     private func diarizeSerialized(wavURL: URL, numSpeakers: Int?) async throws -> [DiarizedSegment] {
         let key = (numSpeakers ?? 0) >= 1 ? numSpeakers! : 0
-        let manager: OfflineDiarizerManager
-        if let warm = managers[key] {
-            manager = warm
-        } else {
-            let config = key >= 1
-                ? OfflineDiarizerConfig().withSpeakers(exactly: key)
-                : OfflineDiarizerConfig()
-            let mgr = OfflineDiarizerManager(config: config)
-            // Downloads (~130 MB) only on the very first run ever;
-            // afterwards loads from ~/Library/Application Support cache
-            // (Core ML compile + prewarm, seconds).
-            if NetworkPolicy.allows(.auxiliaryModels) {
-                try await NetworkPolicy.withAuxiliaryModels { try await mgr.prepareModels() }
-            } else {
-                mgr.initialize(models: try CachedDiarizerModels.load())
-            }
-            // Keep ONE warm manager: each holds its own copy of the Core ML
-            // models, and over weeks of clarify-banner counts (auto, 2, 3,
-            // 4…) they piled up in memory. A count change recompiles, seconds.
-            managers = [key: mgr]
-            manager = mgr
+        let (segs, db) = try await run(key: key, wavURL: wavURL)
+        let estimated = Set(segs.map(\.speakerId)).count
+        guard key == 0 else {
+            FileLogger.log("SpeakerDiarizer: \(wavURL.lastPathComponent) → \(segs.count) spans, \(estimated) speakers (constraint=\(key))")
+            return segs
         }
+        // Only the AUTO estimate gets the phantom handling: an exact count
+        // from the clarify banner is the user's word and is honoured as-is.
+        // A phantom (a cluster too small to be a real person) means VBx also
+        // clustered the rest under a wrong count, so folding the phantom into
+        // its nearest centroid is not enough: on a two-person file the auto
+        // run made three clusters, put a 1 s reply in the wrong one, and the
+        // 2 s phantom (centroid cosine 0.27 vs 0.24, a coin toss) went to the
+        // wrong person; re-clustered at exactly two, all 18 turns were right
+        // (05.12). So re-run at the count of real clusters, and keep the
+        // centroid merge only as the fallback when that re-run fails.
+        let real = Self.realSpeakerCount(segs)
+        if real >= 2, real < estimated {
+            do {
+                let (redo, _) = try await run(key: real, wavURL: wavURL)
+                if !redo.isEmpty {
+                    FileLogger.log("SpeakerDiarizer: \(wavURL.lastPathComponent) auto found \(estimated) clusters, \(real) real, re-clustered at exactly \(real) → \(redo.count) spans, \(Set(redo.map(\.speakerId)).count) speakers")
+                    return redo
+                }
+            } catch {
+                FileLogger.log("SpeakerDiarizer: re-cluster at \(real) failed (\(error)), merging phantoms instead")
+            }
+        }
+        let merged = Self.mergePhantomSpeakers(segs, embeddings: db)
+        FileLogger.log("SpeakerDiarizer: \(wavURL.lastPathComponent) → \(merged.count) spans, "
+            + "\(Set(merged.map(\.speakerId)).count) speakers (constraint=auto"
+            + (estimated != Set(merged.map(\.speakerId)).count ? ", \(estimated) before phantom merge)" : ")"))
+        return merged
+    }
 
+    private func run(key: Int, wavURL: URL) async throws -> ([DiarizedSegment], [String: [Float]]?) {
+        let manager = try await manager(for: key)
         let result = try await manager.process(wavURL)
-        var segs = result.segments
+        let segs = result.segments
             .map {
                 DiarizedSegment(
                     speakerId: $0.speakerId,
@@ -93,16 +133,17 @@ actor SpeakerDiarizer {
                 )
             }
             .sorted { $0.startMs < $1.startMs }
-        let estimated = Set(segs.map(\.speakerId)).count
-        // Only the AUTO estimate gets the phantom sweep: an exact count from
-        // the clarify banner is the user's word and is honoured as-is.
-        if key == 0 {
-            segs = Self.mergePhantomSpeakers(segs, embeddings: result.speakerDatabase)
-        }
-        FileLogger.log("SpeakerDiarizer: \(wavURL.lastPathComponent) → \(segs.count) spans, "
-            + "\(Set(segs.map(\.speakerId)).count) speakers (constraint=\(key == 0 ? "auto" : String(key))"
-            + (key == 0 && estimated != Set(segs.map(\.speakerId)).count ? ", \(estimated) before phantom merge)" : ")"))
-        return segs
+        return (segs, result.speakerDatabase)
+    }
+
+    /// Clusters big enough to be a real person: the same max(5 s, 2.5 %)
+    /// bar `mergePhantomSpeakers` uses. Pure.
+    static func realSpeakerCount(_ segs: [DiarizedSegment]) -> Int {
+        var totals: [String: Int64] = [:]
+        for s in segs { totals[s.speakerId, default: 0] += max(0, s.endMs - s.startMs) }
+        let total = totals.values.reduce(0, +)
+        let threshold = max(5000, Int64(Double(total) * 0.025))
+        return totals.values.filter { $0 >= threshold }.count
     }
 
     /// Fold "phantom" speakers back into the voice they split off from.
