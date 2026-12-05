@@ -1126,7 +1126,13 @@ enum LocalWhisperTranscriber {
             detectLanguage: forcedLang == nil,
             skipSpecialTokens: true,
             withoutTimestamps: false,
-            wordTimestamps: false,
+            // Word timing lets a speaker change inside one Whisper segment be
+            // cut at the right word (attributeByOverlap works per word). Off,
+            // a whole segment went to one speaker: on an imported two-person
+            // file a short reply ("How much is a little?") and the tail of a
+            // sentence landed on the neighbour (05.12). Cloud Whisper has
+            // sent words since 0.15.63; this brings on-device to the same.
+            wordTimestamps: true,
             chunkingStrategy: .vad
         )
         if let prompt = initialPrompt,
@@ -1217,11 +1223,19 @@ enum LocalWhisperTranscriber {
                     FileLogger.log("LocalWhisperTranscriber: dropping hallucination: \(text)")
                     continue
                 }
+                let words: [GeminiTranscriber.Turn.Word] = (s.words ?? []).compactMap { w in
+                    let t = w.word.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !t.isEmpty else { return nil }
+                    let st = Int64(Double(w.start) * 1000)
+                    return GeminiTranscriber.Turn.Word(text: t, startMs: st,
+                                                       endMs: max(st, Int64(Double(w.end) * 1000)))
+                }
                 rawTurns.append(GeminiTranscriber.Turn(
                     speakerLabel: "user",
                     startMs: Int64(Double(s.start) * 1000),
                     endMs: Int64(Double(s.end) * 1000),
-                    text: text))
+                    text: text,
+                    words: words.isEmpty ? nil : words))
             }
         }
         FileLogger.log("LocalWhisperTranscriber: produced \(rawTurns.count) turns from \(audioURL.lastPathComponent)")
@@ -1233,10 +1247,15 @@ enum LocalWhisperTranscriber {
         // A start inside an inserted gap snaps to the island it opens, an
         // end to the island it closes (see `Projection.toOriginal`).
         let projected = rawTurns.map { t -> GeminiTranscriber.Turn in
+            let words = t.words?.map { w -> GeminiTranscriber.Turn.Word in
+                let s = proj.toOriginal(compressedMs: w.startMs)
+                let e = max(s, proj.toOriginal(compressedMs: w.endMs, isEnd: true))
+                return GeminiTranscriber.Turn.Word(text: w.text, startMs: s, endMs: e)
+            }
             let s = proj.toOriginal(compressedMs: t.startMs)
             let e = max(s, proj.toOriginal(compressedMs: t.endMs, isEnd: true))
             return GeminiTranscriber.Turn(speakerLabel: t.speakerLabel,
-                                          startMs: s, endMs: e, text: t.text)
+                                          startMs: s, endMs: e, text: t.text, words: words)
         }
         // Monotonic clamp pass, same as cloud Whisper. A turn near the
         // tail can over-shoot the real duration after projection;
@@ -1249,7 +1268,8 @@ enum LocalWhisperTranscriber {
             let s = min(out[i].startMs, bound)
             let e = max(s, min(out[i].endMs, origDurationMs))
             out[i] = GeminiTranscriber.Turn(speakerLabel: out[i].speakerLabel,
-                                            startMs: s, endMs: e, text: out[i].text)
+                                            startMs: s, endMs: e, text: out[i].text,
+                                            words: out[i].words)
             bound = max(0, s - 1)
         }
         return out
