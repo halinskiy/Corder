@@ -821,9 +821,13 @@ input[type="search"]::-webkit-search-decoration {
 /* Opaque, exactly the old native thumb colours (incl. no dark
    override → light/whitish on the dark theme, as before). The earlier
    translucent --border-strong read as invisible on dark. */
+/* Above the column resizers (z-index 60): the thumb sits ON the same divider
+   line, and under the resizer a click on it started a column resize instead
+   of a scroll (reported 05.12). The resizer stays reachable above and below
+   the thumb. */
 .ovsb-thumb {
   position: fixed;
-  z-index: 50;
+  z-index: 70;
   border-radius: 4px;
   background: #d8d8d4;
   transition: background 140ms ease;
