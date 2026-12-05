@@ -16,6 +16,12 @@ behaviour, not internal refactors.
 
 ### Fixed
 
+## [0.15.135] - 2026-12-05
+
+### Fixed
+
+- Imported recordings with two or more people keep each line with the right speaker. A short reply or the end of a sentence no longer lands on the person who spoke next.
+
 ## [0.15.134] - 2026-12-05
 
 ### Fixed
