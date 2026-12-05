@@ -1,7 +1,7 @@
 import Foundation
 
 /// Granola-style post-processing for raw Whisper turns. We pipe the
-/// model's verbatim output through gpt-4o-mini and ask for ONLY
+/// model's verbatim output through gpt-4.1-mini and ask for ONLY
 /// punctuation, capitalisation, and obvious typo fixes, no rewording,
 /// no summarisation, no translation. Timestamps and speaker labels are
 /// preserved 1:1; only `Turn.text` is replaced.
@@ -27,23 +27,18 @@ enum WhisperCleanup {
 
     // MARK: - Tunables
 
-    /// Endpoint + model. gpt-4o (was gpt-4o-mini): the mini couldn't
-    /// reconstruct heavily mis-heard speech (a garbled stretch stayed
-    /// garbled even with an aggressive prompt); gpt-4o does. Pricier per
-    /// token but the polish text is tiny, so a meeting is still cents.
-    /// The Worker PINS this model server-side anyway (abuse guard), so this
-    /// constant just keeps the client honest. We post chat-completions
-    /// rather than the responses API so the surface matches every
-    /// other Corder OpenAI call and we can stream later if needed.
+    /// Endpoint + model. One model for both passes: gpt-4.1-mini. Measured
+    /// 2026-12-05 on 300 raw Groq turns of a Russian call: it changes 2.6% of
+    /// words (gpt-4o 1.2%, gpt-4o-mini 3.7%), none of them added content, and
+    /// gpt-4o-mini made its own errors ("ремайдер", "библиотеки" for
+    /// "лайбрери"). A sixth of gpt-4o's price. The Worker pins this model
+    /// server-side anyway (abuse guard), so this constant only keeps the client
+    /// honest. We post chat-completions rather than the responses API so the
+    /// surface matches every other Corder OpenAI call.
     private static let directEndpoint = "https://api.openai.com/v1/chat/completions"
     private static let proxyEndpoint = "https://corder-api.empqwork.workers.dev/transcribe/whisper-cleanup"
-    /// Two-tier polish to keep the default path nearly free while still
-    /// offering top reconstruction on demand. First/auto transcription uses
-    /// the cheap model (~$0.004/meeting); a MANUAL Re-transcribe (`highQuality`)
-    /// escalates to gpt-4o (~$0.06/meeting) for the garbled cases the mini can't
-    /// reconstruct. The Worker allow-lists exactly these two models.
-    private static let modelDefault = "gpt-4o-mini"
-    private static let modelHighQuality = "gpt-4o"
+    private static let modelDefault = "gpt-4.1-mini"
+    private static let modelHighQuality = "gpt-4.1-mini"
 
     /// Per-call turn budget. 50 short turns ≈ 3-5 k tokens of input,
     /// well under the 16 k context window and small enough that one
@@ -58,7 +53,7 @@ enum WhisperCleanup {
 
     // MARK: - Public API
 
-    /// Polishes Whisper turns through gpt-4o-mini. Returns turns with
+    /// Polishes Whisper turns through gpt-4.1-mini. Returns turns with
     /// the same timestamps and speaker labels; only `text` is replaced.
     /// On any failure returns the input unchanged.
     static func polish(_ turns: [GeminiTranscriber.Turn],

@@ -16,6 +16,16 @@ behaviour, not internal refactors.
 
 ### Fixed
 
+## [0.15.133] - 2026-12-05
+
+### Changed
+
+- Cleaner transcript polish: fewer misspelled words and fewer English terms rewritten into Russian.
+
+### Fixed
+
+- The very first transcript on a new Mac could fail while the on-device model was still being set up. It now waits for the setup to finish.
+
 ## [0.15.132] - 2026-12-03
 
 ### Changed

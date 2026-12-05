@@ -193,6 +193,12 @@ enum LocalWhisperTranscriber {
     /// alongside one already running crashes Metal (concurrent MPSGraph
     /// inference → SIGABRT). See the in-flight branch in `stageAndLoad`.
     private static var initTaskIsPrewarm = false
+    /// Single-flight tokenizer staging. The prewarm and both tracks of a
+    /// transcription reach `stageAndLoad` at the same moment on a fresh
+    /// install; three concurrent `loadTokenizer` calls raced on the same
+    /// `.incomplete` file ("couldn't be moved") and failed a new user's very
+    /// first transcript (bug report #73, 0.15.132). Callers now await one task.
+    private static var tokenizerTask: Task<Void, Error>?
     /// The GPU load a transcribe starts while a prewarm ANE compile is still
     /// running (see `stageAndLoad`). Shared so concurrent callers await one
     /// load instead of each starting their own.
@@ -531,6 +537,48 @@ enum LocalWhisperTranscriber {
         try await stageAndLoad(variant, aneBudget: 30, allowGPUFallback: true)
     }
 
+    /// Fetches the tokenizer once for all concurrent callers, under a deadline,
+    /// with one retry after a short pause for a transient failure.
+    private static func stageTokenizer(_ variant: Variant) async throws {
+        if let running = tokenizerTask {
+            FileLogger.log("LocalWhisper: tokenizer fetch already running, waiting for it")
+            try await running.value
+            return
+        }
+        let task = Task<Void, Error> { @MainActor in
+            FileLogger.log("LocalWhisper: tokenizer missing, pre-fetching (bounded) for \(variant.rawValue)")
+            setProgress(variant, 0.99)   // model bytes are there; this is the last piece
+            setPreparing(variant, true)  // not a download anymore, UI shows "Preparing model…"
+            defer { setProgress(variant, nil); setPreparing(variant, false) }
+            var lastError: Error?
+            for attempt in 1...2 {
+                do {
+                    try await withDeadline(120) {
+                        _ = try await ModelUtilities.loadTokenizer(
+                            for: tokenizerModelVariant(variant),
+                            tokenizerFolder: downloadBaseURL,
+                            additionalSearchPaths: [modelFolderURL(variant)]
+                        )
+                    }
+                    FileLogger.log("LocalWhisper: tokenizer staged for \(variant.rawValue)")
+                    return
+                } catch is DeadlineError {
+                    FileLogger.log("LocalWhisper: tokenizer fetch timed out (>120s), failing this run, model kept")
+                    throw LocalWhisperError.transcribeFailed("tokenizer download timed out")
+                } catch {
+                    lastError = error
+                    FileLogger.log("LocalWhisper: tokenizer fetch failed (attempt \(attempt)/2): \(error)")
+                    if attempt == 1 { try? await Task.sleep(nanoseconds: 2_000_000_000) }
+                }
+            }
+            FileLogger.log("LocalWhisper: tokenizer fetch failed, failing this run, model kept")
+            throw LocalWhisperError.transcribeFailed("tokenizer download failed: \(lastError?.localizedDescription ?? "unknown")")
+        }
+        tokenizerTask = task
+        defer { tokenizerTask = nil }
+        try await task.value
+    }
+
     /// Stage the tokenizer (separate HF repo, fetched here under a deadline
     /// so the load can't hang on the network) then load/compile the model
     /// through the single-flight `initTask`. Shared by `ensureModelReady`
@@ -547,26 +595,7 @@ enum LocalWhisperTranscriber {
         // Staging it here (bounded, under the progress banner) makes the load
         // purely-local. Idempotent + fast when already staged.
         if !isTokenizerDownloaded(variant) {
-            FileLogger.log("LocalWhisper: tokenizer missing, pre-fetching (bounded) for \(variant.rawValue)")
-            setProgress(variant, 0.99)   // model bytes are there; this is the last piece
-            setPreparing(variant, true)  // not a download anymore, UI shows "Preparing model…"
-            defer { setProgress(variant, nil); setPreparing(variant, false) }
-            do {
-                try await withDeadline(120) {
-                    _ = try await ModelUtilities.loadTokenizer(
-                        for: tokenizerModelVariant(variant),
-                        tokenizerFolder: downloadBaseURL,
-                        additionalSearchPaths: [modelFolderURL(variant)]
-                    )
-                }
-                FileLogger.log("LocalWhisper: tokenizer staged for \(variant.rawValue)")
-            } catch is DeadlineError {
-                FileLogger.log("LocalWhisper: tokenizer fetch timed out (>120s), failing this run, model kept")
-                throw LocalWhisperError.transcribeFailed("tokenizer download timed out")
-            } catch {
-                FileLogger.log("LocalWhisper: tokenizer fetch failed (\(error)), failing this run, model kept")
-                throw LocalWhisperError.transcribeFailed("tokenizer download failed: \(error.localizedDescription)")
-            }
+            try await stageTokenizer(variant)
         }
 
         // Variant switch invalidates the cached WhisperKit instance.
