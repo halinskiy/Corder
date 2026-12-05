@@ -16,6 +16,12 @@ behaviour, not internal refactors.
 
 ### Fixed
 
+## [0.15.134] - 2026-12-05
+
+### Fixed
+
+- The transcript scrollbar can be dragged again. Grabbing it no longer resizes the side panel instead.
+
 ## [0.15.133] - 2026-12-05
 
 ### Changed
