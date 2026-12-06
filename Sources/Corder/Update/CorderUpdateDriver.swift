@@ -29,6 +29,66 @@ final class CorderUpdateDriver: NSObject, SPUUserDriver {
     /// Silent flow: the downloaded update's reply, held until a quiet moment.
     private var pendingQuietInstall: ((SPUUserUpdateChoice) -> Void)?
     private var quietInstallTimer: Timer?
+    /// Build number (CFBundleVersion) of the update Sparkle is holding.
+    private var heldBuild = 0
+    /// Quiet-timer ticks since the held update was last compared to the feed.
+    private var ticksSinceFreshCheck = 0
+
+    // MARK: - Stale download guard
+    //
+    // Sparkle keeps an update it downloaded (or began installing) and hands
+    // THAT one back on the next check or quit, without asking whether a newer
+    // release came out meanwhile. Someone a few releases behind got the next
+    // build first and the latest only on the check after it: two updates in a
+    // row (05.12: 0.15.133 installed while 0.15.135 was already out, 0.15.135
+    // offered 40 s later). Before installing a held update we now compare it
+    // with the feed; if a newer build is there, the held one is cancelled and
+    // a fresh check fetches the latest instead.
+
+    /// Highest `sparkle:version` in the appcast, nil when it can't be read.
+    static func latestBuildInFeed() async -> Int? {
+        guard let s = Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") as? String,
+              let url = URL(string: s) else { return nil }
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
+        req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        guard let (data, _) = try? await URLSession.shared.data(for: req),
+              let xml = String(data: data, encoding: .utf8),
+              xml.contains("<item>") else { return nil }
+        // Only builds this Mac can run count: an item that needs a newer
+        // macOS would otherwise look "newer" forever and loop the guard.
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        func fits(_ v: String) -> Bool {
+            let p = v.split(separator: ".").compactMap { Int($0) } + [0, 0, 0]
+            return (p[0], p[1], p[2]) <= (os.majorVersion, os.minorVersion, os.patchVersion)
+        }
+        func tag(_ name: String, in item: String) -> String? {
+            guard let a = item.range(of: "<\(name)>"),
+                  let b = item.range(of: "</\(name)>", range: a.upperBound..<item.endIndex) else { return nil }
+            return String(item[a.upperBound..<b.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return xml.components(separatedBy: "<item>").dropFirst()
+            .filter { fits(tag("sparkle:minimumSystemVersion", in: $0) ?? "0") }
+            .compactMap { tag("sparkle:version", in: $0).flatMap { Int($0) } }
+            .max()
+    }
+
+    /// True when the feed has a newer build than `build`.
+    private static func isStale(_ build: Int) async -> Bool {
+        guard build > 0, let latest = await latestBuildInFeed() else { return false }
+        return latest > build
+    }
+
+    /// Cancel the held update (`.skip` on a ready/installing update cancels it
+    /// without skipping that version) and check again, which finds the latest.
+    private func replaceStale(_ reply: (SPUUserUpdateChoice) -> Void, userInitiated: Bool) {
+        FileLogger.log("UpdateDriver: held update \(heldBuild) is stale, a newer build is in the feed → cancel it and fetch the latest")
+        heldBuild = 0
+        reply(.skip)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            if userInitiated { UpdateController.shared.checkForUpdates(nil) }
+            else { UpdateController.shared.checkInBackground() }
+        }
+    }
 
     private func installIfQuiet() {
         guard let reply = pendingQuietInstall else {
@@ -45,7 +105,29 @@ final class CorderUpdateDriver: NSObject, SPUUserDriver {
         FileLogger.log("UpdateDriver: quiet moment (idle \(Int(idle)) s, nothing recording or transcribing), installing the downloaded update")
         pendingQuietInstall = nil
         quietInstallTimer?.invalidate(); quietInstallTimer = nil
-        reply(.install)
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            if await Self.isStale(self.heldBuild) { self.replaceStale(reply, userInitiated: false) }
+            else { reply(.install) }
+        }
+    }
+
+    /// Quiet timer tick: install if quiet; about once an hour also make sure
+    /// the held update is still the latest, so a quit never installs an old one.
+    private func quietTick() {
+        ticksSinceFreshCheck += 1
+        if ticksSinceFreshCheck >= 12, pendingQuietInstall != nil {
+            ticksSinceFreshCheck = 0
+            Task { @MainActor [weak self] in
+                guard let self, await Self.isStale(self.heldBuild),
+                      let reply = self.pendingQuietInstall else { return }
+                self.pendingQuietInstall = nil
+                self.quietInstallTimer?.invalidate(); self.quietInstallTimer = nil
+                self.replaceStale(reply, userInitiated: false)
+            }
+            return
+        }
+        installIfQuiet()
     }
 
     /// The user clicked the pill while a silent update waits for a quiet
@@ -57,7 +139,11 @@ final class CorderUpdateDriver: NSObject, SPUUserDriver {
         pendingQuietInstall = nil
         quietInstallTimer?.invalidate(); quietInstallTimer = nil
         FileLogger.log("UpdateDriver: pill clicked with a downloaded silent update, installing now")
-        reply(.install)
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            if await Self.isStale(self.heldBuild) { self.replaceStale(reply, userInitiated: true) }
+            else { reply(.install) }
+        }
         return true
     }
 
@@ -108,6 +194,25 @@ final class CorderUpdateDriver: NSObject, SPUUserDriver {
         lastVersion = appcastItem.displayVersionString
         lastReleaseNotes = htmlToPlain(appcastItem.itemDescription ?? "")
         FileLogger.log("UpdateDriver: showUpdateFound stage=\(updateState.stage.rawValue) version=\(appcastItem.displayVersionString)")
+        heldBuild = Int(appcastItem.versionString) ?? 0
+
+        // A resumed download or install from earlier: make sure it is still
+        // the latest before offering or installing it (see the stale guard).
+        if updateState.stage != .notDownloaded {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if await Self.isStale(self.heldBuild) {
+                    self.replaceStale(reply, userInitiated: updateState.userInitiated)
+                } else {
+                    self.presentUpdateFound(appcastItem, state: updateState, reply: reply)
+                }
+            }
+            return
+        }
+        presentUpdateFound(appcastItem, state: updateState, reply: reply)
+    }
+
+    private func presentUpdateFound(_ appcastItem: SUAppcastItem, state updateState: SPUUserUpdateState, reply: @escaping (SPUUserUpdateChoice) -> Void) {
 
         // SILENT background flow: a non-user-initiated check when Automatic
         // updates is on, OR a CRITICAL update (forced even with the toggle
@@ -314,9 +419,10 @@ final class CorderUpdateDriver: NSObject, SPUUserDriver {
             // (`releasePendingInstallForQuit`).
             FileLogger.log("UpdateDriver: showReady SILENT → install at the next quiet moment (or on quit)")
             pendingQuietInstall = reply
+            ticksSinceFreshCheck = 0
             quietInstallTimer?.invalidate()
             quietInstallTimer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { _ in
-                Task { @MainActor [weak self] in self?.installIfQuiet() }
+                Task { @MainActor [weak self] in self?.quietTick() }
             }
             return
         }

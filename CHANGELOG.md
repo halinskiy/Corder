@@ -16,6 +16,12 @@ behaviour, not internal refactors.
 
 ### Fixed
 
+## [0.15.137] - 2026-12-06
+
+### Fixed
+
+- Updating after a few missed releases takes one update, straight to the latest. Before, Corder first installed the version it had downloaded earlier and asked to update again right after.
+
 ## [0.15.136] - 2026-12-06
 
 ### Changed
