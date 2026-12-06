@@ -19,7 +19,7 @@ function statusLabel(s: MeetingStatus, t: T): string {
 
 function UserFilledIcon() {
   return (
-    <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden>
+    <svg data-motion="user" width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden>
       <circle cx="6" cy="3.5" r="2.2" />
       <path d="M1.5 11c0-2.3 2-4 4.5-4s4.5 1.7 4.5 4v0.5h-9V11z" />
     </svg>

@@ -2931,7 +2931,6 @@ body.resizing { cursor: col-resize; user-select: none; }
 }
 .rating-star:hover { color: var(--accent); }
 .rating-star.filled { color: var(--accent); }
-.rating-star:active { transform: scale(0.94); }
 /* Comment box + email field, inherit the input look used elsewhere
    in the app (Settings vocab textarea, Search inputs). 1 px border,
    `--bg` fill, no inner shadow, focus-ring matches `.search-input`. */
@@ -3415,7 +3414,6 @@ body.resizing { cursor: col-resize; user-select: none; }
   background: rgba(20, 20, 20, 0.62);
   transform: scale(1.06);
 }
-.screen-video-fs-btn:active { transform: scale(0.94); }
 
 /* ── Telegram-style fullscreen lightbox ────────────────────────────── */
 .video-fs-overlay {
