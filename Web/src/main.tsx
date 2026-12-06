@@ -1,6 +1,7 @@
 import { usePoll, useWindowActive } from "./activity";
 import React from "react";
 import { createRoot } from "react-dom/client";
+import { installIconMotion } from "./iconMotion";
 import { listMeetings, listArchive, MeetingSummary, ArchivedMeeting, RecordingState, getRecordingState, getSettings, archiveMeeting, restoreMeeting, startRecordingNow, stopRecordingNow, submitLogs } from "./api";
 import { Sidebar } from "./components/Sidebar";
 import { MeetingView } from "./components/MeetingView";
@@ -758,4 +759,12 @@ function App() {
 }
 
 initTheme();
-createRoot(document.getElementById("root")!).render(<App />);
+installIconMotion();
+if ((import.meta as ImportMeta & { env?: { DEV?: boolean } }).env?.DEV && location.hash === "#icon-motion") {
+  // Dev frame sheet: every icon frozen at 0 / 0.25 / 0.45 / 0.78 / 1.
+  import("./components/IconMotionSheet").then(({ IconMotionSheet }) =>
+    createRoot(document.getElementById("root")!).render(<IconMotionSheet />),
+  );
+} else {
+  createRoot(document.getElementById("root")!).render(<App />);
+}

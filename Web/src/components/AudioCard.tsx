@@ -274,14 +274,14 @@ export function AudioCard({
 
 function PlaySmall() {
   return (
-    <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden>
+    <svg data-motion="play" viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden>
       <path d="M4 2.5v11c0 .6.7 1 1.2.6l8.4-5.5a.7.7 0 0 0 0-1.2L5.2 1.9C4.7 1.5 4 1.9 4 2.5z" />
     </svg>
   );
 }
 function PauseSmall() {
   return (
-    <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden>
+    <svg data-motion="pause" viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden>
       <rect x="4" y="2.5" width="3" height="11" rx="0.6" />
       <rect x="9" y="2.5" width="3" height="11" rx="0.6" />
     </svg>

@@ -12,6 +12,7 @@ import { Archive as ArchiveIcon, Settings as SettingsIcon, Plus, Square } from "
 function SettingsFilled({ size = 16 }: { size?: number }) {
   return (
     <svg
+      data-motion="settings"
       xmlns="http://www.w3.org/2000/svg"
       width={size}
       height={size}
@@ -26,6 +27,7 @@ function SettingsFilled({ size = 16 }: { size?: number }) {
 function ArchiveFilled({ size = 16 }: { size?: number }) {
   return (
     <svg
+      data-motion="archive"
       xmlns="http://www.w3.org/2000/svg"
       width={size}
       height={size}
