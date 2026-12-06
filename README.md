@@ -98,7 +98,7 @@ The details, including the database schema and the local HTTP API the interface 
 | --- | --- | --- |
 | Audio and video | Always, until you delete it | Only for cloud transcription: on Pro and Max, or on a free account when the Mac cannot run the model. Sent for that one job and not kept |
 | Transcript | Always | Synced to your account if you sign in (can be turned off). Titles, summaries and chapters are written by Google Gemini from the transcript text, unless you use a local model |
-| A shared meeting | | The summary, transcript and audio of that one meeting, until the link expires after 30 days |
+| A shared meeting | The original, as before | The summary, transcript and audio of that one meeting, until the link expires after 30 days |
 
 Turn on **Local only** in Settings, Advanced and nothing leaves the Mac at all: transcription stays on device, summaries use your local model, and the only connections left are the speech model download and app updates.
 
