@@ -301,6 +301,7 @@ interface Strings {
   profile_help?: string;
   profile_check_updates?: string;
   profile_rate?: string;
+  profile_source?: string;
   profile_manage_sub?: string;
   profile_admin?: string;
   profile_delete?: string;
@@ -763,6 +764,7 @@ const en: Strings = {
   profile_help: "Get help",
   profile_check_updates: "Check for updates",
   profile_rate: "Rate Corder",
+  profile_source: "Source code on GitHub",
   profile_manage_sub: "Manage subscription",
   profile_admin: "Open admin panel",
   profile_delete: "Delete account",
