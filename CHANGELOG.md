@@ -16,6 +16,17 @@ behaviour, not internal refactors.
 
 ### Fixed
 
+## [0.15.136] - 2026-12-06
+
+### Changed
+
+- Icons come alive when you point at them: the cross grows and settles, the tick writes itself again, the scissors snip, back slides out and returns. Each move is short and ends where it started; with Reduce Motion on, nothing moves.
+- Icon buttons no longer shrink when pressed; only their background darkens.
+
+### Added
+
+- The profile menu has "Source code on GitHub", which opens Corder's public repository.
+
 ## [0.15.135] - 2026-12-05
 
 ### Fixed
