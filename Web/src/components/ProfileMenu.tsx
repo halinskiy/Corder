@@ -1,6 +1,6 @@
 import { usePoll } from "../activity";
 import React from "react";
-import { CreditCard, LifeBuoy, RefreshCw, Shield, Shuffle, Star } from "lucide-react";
+import { CodeXml, CreditCard, LifeBuoy, RefreshCw, Shield, Shuffle, Star } from "lucide-react";
 import type { T } from "../i18n";
 import { getSettings, signOut, triggerUpdateCheck, openWelcome } from "../api";
 
@@ -430,6 +430,18 @@ export function ProfileMenu({
               role="menuitem"
             >
               <Star size={15} strokeWidth={2} /> {t.profile_rate ?? "Rate Corder"}
+            </button>
+            {/* The app is GPL-3.0; this opens its public repository. */}
+            <button
+              className="profile-pop-item"
+              onClick={() => {
+                setOpen(false);
+                const w = window as Window & { corderOpenExternal?: (u: string) => void };
+                w.corderOpenExternal?.("https://github.com/halinskiy/Corder");
+              }}
+              role="menuitem"
+            >
+              <CodeXml size={15} strokeWidth={2} /> {t.profile_source ?? "Source code on GitHub"}
             </button>
             {userEmail && (
               // Opens the account page on getcorder.com (billing, usage,
