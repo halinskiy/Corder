@@ -16,6 +16,12 @@ behaviour, not internal refactors.
 
 ### Fixed
 
+## [0.15.139] - 2026-12-07
+
+### Fixed
+
+- The Corder menu at the top of the screen is in English like the rest of the app. Check for Updates, Hide and Quit were in Russian for everyone.
+
 ## [0.15.138] - 2026-12-07
 
 ### Changed

@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import AVFoundation
 import CoreGraphics
 import UserNotifications
@@ -400,18 +401,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// real first-responder targets. Without this, an LSUIElement app with a
     /// regular window has no menu, and AppKit beeps when the user presses ⌘C
     /// because there's nowhere to dispatch the `copy:` action.
+    private var menuLanguageSink: AnyCancellable?
+
     private func installMainMenu() {
+        buildMainMenu(lang: AppContext.shared.language)
+        // The menu follows the app language from Settings, not the
+        // system one, so it matches the rest of the window.
+        menuLanguageSink = AppContext.shared.$language
+            .dropFirst()
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] lang in self?.buildMainMenu(lang: lang) }
+    }
+
+    private func buildMainMenu(lang: String) {
+        func t(_ k: String) -> String { L.t(k, lang: lang) }
         let mainMenu = NSMenu()
 
         let appMenuItem = NSMenuItem()
         let appMenu = NSMenu()
-        let updates = NSMenuItem(title: "Проверить обновления…",
+        let updates = NSMenuItem(title: t("menu_check_updates"),
                                  action: #selector(UpdateController.checkForUpdates(_:)),
                                  keyEquivalent: "")
         updates.target = UpdateController.shared
         appMenu.addItem(updates)
         appMenu.addItem(NSMenuItem.separator())
-        appMenu.addItem(NSMenuItem(title: "Скрыть Corder",
+        appMenu.addItem(NSMenuItem(title: t("menu_hide"),
                                    action: #selector(NSApplication.hide(_:)),
                                    keyEquivalent: "h"))
         // ⌘Q is the normal Quit shortcut. We route it through our
@@ -419,7 +434,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // so that pressing ⌘Q while the menu-bar popover is open
         // simply closes the popover (covers the "accidentally quit
         // while inviting" case). Anywhere else ⌘Q quits normally.
-        let quitItem = NSMenuItem(title: "Завершить Corder",
+        let quitItem = NSMenuItem(title: t("menu_quit"),
                                   action: #selector(AppDelegate.quitOrClosePopover(_:)),
                                   keyEquivalent: "q")
         quitItem.target = self
@@ -428,8 +443,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         mainMenu.addItem(appMenuItem)
 
         let fileMenuItem = NSMenuItem()
-        let fileMenu = NSMenu(title: "File")
-        let closeWin = NSMenuItem(title: "Close Window",
+        let fileMenu = NSMenu(title: t("menu_file"))
+        let closeWin = NSMenuItem(title: t("menu_close_window"),
                                   action: #selector(NSWindow.performClose(_:)),
                                   keyEquivalent: "w")
         fileMenu.addItem(closeWin)
@@ -437,13 +452,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         mainMenu.addItem(fileMenuItem)
 
         let editMenuItem = NSMenuItem()
-        let editMenu = NSMenu(title: "Edit")
-        let undo  = NSMenuItem(title: "Отменить", action: Selector(("undo:")),  keyEquivalent: "z")
-        let redo  = NSMenuItem(title: "Повторить", action: Selector(("redo:")), keyEquivalent: "Z")
-        let cut   = NSMenuItem(title: "Вырезать",  action: #selector(NSText.cut(_:)),   keyEquivalent: "x")
-        let copy  = NSMenuItem(title: "Копировать", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        let paste = NSMenuItem(title: "Вставить",  action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        let all   = NSMenuItem(title: "Выделить всё", action: #selector(NSResponder.selectAll(_:)), keyEquivalent: "a")
+        let editMenu = NSMenu(title: t("menu_edit"))
+        let undo  = NSMenuItem(title: t("menu_undo"), action: Selector(("undo:")),  keyEquivalent: "z")
+        let redo  = NSMenuItem(title: t("menu_redo"), action: Selector(("redo:")), keyEquivalent: "Z")
+        let cut   = NSMenuItem(title: t("menu_cut"),  action: #selector(NSText.cut(_:)),   keyEquivalent: "x")
+        let copy  = NSMenuItem(title: t("menu_copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        let paste = NSMenuItem(title: t("menu_paste"),  action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        let all   = NSMenuItem(title: t("menu_select_all"), action: #selector(NSResponder.selectAll(_:)), keyEquivalent: "a")
         [undo, redo, NSMenuItem.separator(), cut, copy, paste, NSMenuItem.separator(), all].forEach { editMenu.addItem($0) }
         editMenuItem.submenu = editMenu
         mainMenu.addItem(editMenuItem)
