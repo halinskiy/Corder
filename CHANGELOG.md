@@ -16,6 +16,12 @@ behaviour, not internal refactors.
 
 ### Fixed
 
+## [0.15.138] - 2026-12-07
+
+### Changed
+
+- Icons in the menu bar menu move on hover too: Open library, Start recording and Stop, same as in the main window.
+
 ## [0.15.137] - 2026-12-06
 
 ### Fixed

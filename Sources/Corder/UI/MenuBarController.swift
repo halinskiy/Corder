@@ -428,6 +428,7 @@ private struct InviteOfferView: View {
                 Button(action: onAccept) {
                     HStack(spacing: 8) {
                         Circle().fill(Color.red).frame(width: 8, height: 8)
+                            .iconHoverMotion(.pop)
                         Text(L.t("start", lang: lang))
                     }
                 }

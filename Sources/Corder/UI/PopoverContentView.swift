@@ -43,6 +43,7 @@ struct PopoverContentView: View {
                     HStack(spacing: 10) {
                         Image(systemName: "rectangle.stack")
                             .font(.system(size: 15, weight: .medium))
+                            .iconHoverMotion(.lift)
                         Text(L.t("open_library", lang: ctx.language))
                     }
                 }
@@ -83,6 +84,7 @@ struct PopoverContentView: View {
                         Text(L.t("starting_recording", lang: ctx.language))
                     } else {
                         Circle().fill(Color.red).frame(width: 8, height: 8)
+                            .iconHoverMotion(.pop)
                         Text(L.t("start", lang: ctx.language))
                     }
                 }
@@ -110,6 +112,7 @@ struct PopoverContentView: View {
                     RoundedRectangle(cornerRadius: 1.5, style: .continuous)
                         .fill(Color.white)
                         .frame(width: 9, height: 9)
+                        .iconHoverMotion(.press)
                     Text(L.t("stop", lang: ctx.language))
                 }
             }
@@ -287,6 +290,7 @@ private struct FlatButtonView: View {
 
     var body: some View {
         configuration.label
+            .environment(\.buttonHovered, hovered)
             // `.accent` matches the larger Library CTA pattern
             // (`.audio-btn-primary` / `.clarify-btn.accent`, 16 px /
             // medium, 14 px vertical padding, 10 px radius, no
