@@ -41,9 +41,7 @@ struct PopoverContentView: View {
                     onOpenLibrary()
                 } label: {
                     HStack(spacing: 10) {
-                        Image(systemName: "rectangle.stack")
-                            .font(.system(size: 15, weight: .medium))
-                            .iconHoverMotion(.lift)
+                        LibraryStackIcon()
                         Text(L.t("open_library", lang: ctx.language))
                     }
                 }
@@ -83,8 +81,7 @@ struct PopoverContentView: View {
                         ProgressView().controlSize(.small)
                         Text(L.t("starting_recording", lang: ctx.language))
                     } else {
-                        Circle().fill(Color.red).frame(width: 8, height: 8)
-                            .iconHoverMotion(.pop)
+                        RecordDot()
                         Text(L.t("start", lang: ctx.language))
                     }
                 }

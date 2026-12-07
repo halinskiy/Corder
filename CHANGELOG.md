@@ -16,6 +16,13 @@ behaviour, not internal refactors.
 
 ### Fixed
 
+## [0.15.140] - 2026-12-07
+
+### Changed
+
+- Open library in the menu bar menu flips through its stack of cards on hover.
+- Start recording: the red dot beats once and a soft red circle spreads across the button.
+
 ## [0.15.139] - 2026-12-07
 
 ### Fixed

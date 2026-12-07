@@ -427,8 +427,7 @@ private struct InviteOfferView: View {
                 // recording" (red dot + FlatButtonStyle .primary).
                 Button(action: onAccept) {
                     HStack(spacing: 8) {
-                        Circle().fill(Color.red).frame(width: 8, height: 8)
-                            .iconHoverMotion(.pop)
+                        RecordDot()
                         Text(L.t("start", lang: lang))
                     }
                 }
