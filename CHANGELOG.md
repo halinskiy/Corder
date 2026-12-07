@@ -16,6 +16,12 @@ behaviour, not internal refactors.
 
 ### Fixed
 
+## [0.15.141] - 2026-12-07
+
+### Fixed
+
+- Notifications at the bottom of the window are light in the dark theme, so you can see them.
+
 ## [0.15.140] - 2026-12-07
 
 ### Changed

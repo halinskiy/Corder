@@ -4900,6 +4900,20 @@ body.resizing { cursor: col-resize; user-select: none; }
   background: var(--bg-hover) !important;
   color: var(--fg) !important;
 }
+/* Dark theme: the success toast took --bg, the window's own colour, and
+   vanished against it. Invert it to a light pill so it reads at a glance. */
+.dark .toast-success {
+  background: #f2f2f0;
+  color: #161615;
+  border-color: #f2f2f0;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+}
+.dark .toast-success .toast-close { color: rgba(22, 22, 21, 0.55) !important; }
+.dark .toast-success .toast-close:hover {
+  background: rgba(22, 22, 21, 0.08) !important;
+  color: #161615 !important;
+}
+.dark .toast-error { box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45); }
 
 /* Floating donate button, bottom-right, white pill matching toolbar
    buttons (EN / Copy / Delete) so it doesn't compete with the action
