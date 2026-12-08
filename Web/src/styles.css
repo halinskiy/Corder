@@ -393,6 +393,12 @@ summary,
 .avatar-shuffle:hover .avatar-shuffle-overlay {
   opacity: 1;
 }
+/* Dark theme: a white wash with the light --fg icon was light on light,
+   the shuffle hint could not be seen. Dark wash, white icon instead. */
+.dark .avatar-shuffle .avatar-shuffle-overlay {
+  background: rgba(0, 0, 0, 0.5);
+  color: #fff;
+}
 
 /* 3×3 grid picker that slides in between the popover head and the
    action items. Each cell is a round chip showing one of the nine

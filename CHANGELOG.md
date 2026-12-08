@@ -16,6 +16,13 @@ behaviour, not internal refactors.
 
 ### Fixed
 
+## [0.15.142] - 2026-12-08
+
+### Fixed
+
+- Icon animations in round buttons are no longer cut at the edge (the Archive lid lifted out of view).
+- The shuffle hint on the avatar is readable in the dark theme: dark wash, white icon.
+
 ## [0.15.141] - 2026-12-07
 
 ### Fixed

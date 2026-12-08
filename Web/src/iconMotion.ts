@@ -248,6 +248,9 @@ export function playIconMotion(svg: SVGSVGElement, name = motionName(svg)): Anim
     (el): el is SVGGraphicsElement => !(el instanceof SVGTitleElement) && el.tagName !== "defs",
   );
   const started: Animation[] = [];
+  // Parts move past the 24x24 field (the archive lid lifts above y=0) and an
+  // svg clips at its viewBox by default, so the motion was cut at the edge.
+  svg.style.overflow = "visible";
   for (const t of m.tracks) {
     const els = t.parts ? t.parts.map((i) => kids[i]).filter(Boolean) : kids;
     const [ox, oy] = t.origin ?? [12, 12];
