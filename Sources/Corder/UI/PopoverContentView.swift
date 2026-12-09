@@ -51,12 +51,8 @@ struct PopoverContentView: View {
                     NSApp.terminate(nil)
                 } label: {
                     Text(L.t("quit", lang: ctx.language))
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 4)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(QuietButtonStyle())
             }
         }
         .padding(PopoverShell.outerPadding)
@@ -313,6 +309,7 @@ private struct FlatButtonView: View {
             .contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
             .opacity(isEnabled ? 1.0 : 0.4)
             .onHover { hovered = $0 && isEnabled }
+            .pointingHandCursor(enabled: isEnabled)
             .animation(.easeOut(duration: 0.12), value: hovered)
             .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
     }
@@ -448,5 +445,77 @@ private struct FlatButtonView: View {
         case .danger:    return Color.white
         case .accent:    return Color.white
         }
+    }
+}
+
+
+// MARK: - Quiet text button (Quit)
+
+/// Small secondary text action under the main buttons. It used to be a
+/// `.plain` button with no hover at all; now it brightens its text and
+/// shows a faint pill on hover, with the pointing-hand cursor, like the
+/// flat buttons above it.
+struct QuietButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        QuietButtonView(configuration: configuration)
+    }
+}
+
+private struct QuietButtonView: View {
+    let configuration: ButtonStyle.Configuration
+    @State private var hovered = false
+
+    var body: some View {
+        configuration.label
+            .font(.system(size: 12))
+            .foregroundStyle(hovered ? Color.primary : Color.secondary)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(Color.primary.opacity(configuration.isPressed ? 0.10 : (hovered ? 0.06 : 0)))
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .onHover { hovered = $0 }
+            .pointingHandCursor()
+            .animation(.easeOut(duration: 0.12), value: hovered)
+            .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
+    }
+}
+
+// MARK: - Pointing-hand cursor
+
+/// Pointing hand while the pointer is over a clickable view. `push` on
+/// enter and one matching `pop` on exit (or when the view goes away while
+/// hovered, e.g. the popover closes under the pointer), so the cursor
+/// stack never leaks an extra hand. The popover window is made key on
+/// open, so AppKit honours the cursor there.
+private struct PointingHandCursor: ViewModifier {
+    let enabled: Bool
+    @State private var pushed = false
+
+    func body(content: Content) -> some View {
+        content
+            .onHover { inside in
+                if inside && enabled && !pushed {
+                    NSCursor.pointingHand.push()
+                    pushed = true
+                } else if (!inside || !enabled) && pushed {
+                    NSCursor.pop()
+                    pushed = false
+                }
+            }
+            .onChange(of: enabled) { _, now in
+                if !now && pushed { NSCursor.pop(); pushed = false }
+            }
+            .onDisappear {
+                if pushed { NSCursor.pop(); pushed = false }
+            }
+    }
+}
+
+extension View {
+    func pointingHandCursor(enabled: Bool = true) -> some View {
+        modifier(PointingHandCursor(enabled: enabled))
     }
 }

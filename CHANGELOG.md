@@ -16,6 +16,13 @@ behaviour, not internal refactors.
 
 ### Fixed
 
+## [0.15.143] - 2026-12-08
+
+### Fixed
+
+- Quit in the menu bar menu lights up under the pointer, like the buttons above it.
+- The pointer turns into a hand over the buttons in the menu bar menu.
+
 ## [0.15.142] - 2026-12-08
 
 ### Fixed
