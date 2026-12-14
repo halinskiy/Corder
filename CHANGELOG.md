@@ -16,6 +16,14 @@ behaviour, not internal refactors.
 
 ### Fixed
 
+## [0.15.144] - 2026-12-14
+
+### Fixed
+
+- On-device transcription no longer sends one of the two tracks to the cloud while the model is still loading. That track waited for a cloud answer it did not need, and on the Free plan past the monthly cloud limit it hit the limit for nothing.
+- If Corder quits unexpectedly, the next launch notes what macOS reported about it, so a bug report sent afterwards shows the cause.
+- Two quick clicks on Send a report no longer send the same report twice.
+
 ## [0.15.143] - 2026-12-08
 
 ### Fixed

@@ -2517,7 +2517,18 @@ final class TranscriptionPipeline {
             // to and waits for the model exactly as before.
             let localVariant = AppSettings.whisperLocalVariant
             let strictLocal = strictLocalMeetings.contains(meetingId) || AppSettings.localOnly
-            if !LocalWhisperTranscriber.isModelDownloaded(localVariant), AppSettings.isSignedIn, !strictLocal {
+            // Ask the DISK, not `isModelDownloaded`. That one also reads
+            // false while the model is merely LOADING (`loadPipe` pins the
+            // progress flag at 0.99 "preparing" for the whole GPU/ANE load),
+            // and the two tracks of a call start a few ms apart: the first
+            // one starts the load, the second saw "99%", logged "model still
+            // downloading" and shipped its audio to the cloud although the
+            // model sat on disk. For a Free user past the monthly budget
+            // that was a pointless 403 (bug report #74/#75, M1 8 GB,
+            // 0.15.143); for everyone it spent cloud seconds and sent audio
+            // off the Mac with no reason. A model that is on disk and still
+            // loading is waited for below (single-flight load).
+            if !LocalWhisperTranscriber.modelFilesComplete(localVariant), AppSettings.isSignedIn, !strictLocal {
                 let pct = LocalWhisperTranscriber.currentProgress(localVariant).map { Int($0 * 100) }
                 FileLogger.log("LocalWhisper: model still downloading (\(pct.map { "\($0)%" } ?? "queued")), transcribing this track in the cloud so the first transcript isn't blocked")
                 do {

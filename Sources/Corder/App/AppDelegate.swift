@@ -28,6 +28,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let ram = ProcessInfo.processInfo.physicalMemory / 1_073_741_824
             let pi = ProcessInfo.processInfo
             FileLogger.log("AppDelegate: Corder \(ver) (\(build)), \(pi.operatingSystemVersionString), \(String(cString: chip)), \(ram) GB RAM, thermal \(pi.thermalState.rawValue), low power \(pi.isLowPowerModeEnabled)")
+            // Did the previous run crash? Log macOS's crash report for it
+            // (see CrashForensics), then arm the marker for this run.
+            CrashForensics.launch(version: "\(ver) (\(build))")
         }
         // Single-instance guard. THIS instance is the newest (a fresh
         // launch, a Sparkle update, or a CorderRelaunch), so reap any older
@@ -217,7 +220,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // Give the model's memory back the moment macOS asks for it.
         let pressure = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
-        pressure.setEventHandler {
+        pressure.setEventHandler { [weak pressure] in
+            // Logged so a report shows how close an 8 GB Mac came to a
+            // memory kill (an abrupt exit with no crash report, see
+            // CrashForensics) during a model load or an on-device decode.
+            let level = pressure.map { $0.data.contains(.critical) ? "critical" : "warning" } ?? "?"
+            FileLogger.log("AppDelegate: memory pressure \(level), Corder footprint \(CrashForensics.footprintMB()) MB")
             Task { @MainActor in LocalWhisperTranscriber.unloadIfIdle(idleSeconds: 120, reason: "memory pressure") }
         }
         pressure.resume()
@@ -395,6 +403,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         FileLogger.log("AppDelegate: applicationWillTerminate")
+        CrashForensics.cleanQuit()
     }
 
     /// Builds an Edit menu so standard shortcuts (⌘C, ⌘X, ⌘V, ⌘A, ⌘Z) have

@@ -848,8 +848,8 @@ enum LocalWhisperTranscriber {
             // overrides with a GENEROUS budget because there ANE never started,
             // so the GPU runs alone with nothing to race (see loadPipe).
             pipe = try await Self.withDeadline(budget) { try await WhisperKit(makeConfig(variant, useANE: false)) }
-            FileLogger.log(String(format: "LocalWhisper: WhisperKit loaded in %.1fs (%@, encoder=GPU)",
-                                  Date().timeIntervalSince(t0), variant.rawValue))
+            FileLogger.log(String(format: "LocalWhisper: WhisperKit loaded in %.1fs (%@, encoder=GPU), footprint %d MB",
+                                  Date().timeIntervalSince(t0), variant.rawValue, CrashForensics.footprintMB()))
             pipeVariant = variant
         } catch is DeadlineError {
             FileLogger.log("LocalWhisper: GPU load timed out (>\(Int(budget))s), slow cold compile")
@@ -1141,7 +1141,7 @@ enum LocalWhisperTranscriber {
             decodeOpts.promptTokens = tokenizer.encode(text: " " + prompt)
         }
         let promptTokenCount = decodeOpts.promptTokens?.count ?? 0
-        FileLogger.log("LocalWhisperTranscriber: \(audioURL.lastPathComponent) language=\(forcedLang ?? "auto") promptTokens=\(promptTokenCount)")
+        FileLogger.log("LocalWhisperTranscriber: \(audioURL.lastPathComponent) language=\(forcedLang ?? "auto") promptTokens=\(promptTokenCount), footprint \(CrashForensics.footprintMB()) MB")
         if promptTokenCount > 223 {
             // WhisperKit 1.0.0 keeps only the LAST 223 prompt tokens
             // (TextDecoder maxPromptLen), so a long vocabulary silently

@@ -1123,7 +1123,7 @@ enum Routes {
     /// (server started, hotkey registered, popover suppressed) are
     /// dropped so the email isn't 95 % noise. Case-insensitive.
     private static let bugLineRegex: NSRegularExpression = {
-        let pattern = "(error|fail(ed|ure)?|fatal|crash(ed)?|exception|aborted|panic|noKey|denied|insufficient|invalid|timeout|HTTP [45][0-9]{2}|apiFailure|GError|EXC_|SIGSEGV)"
+        let pattern = "(error|fail(ed|ure)?|fatal|crash(ed)?|exception|aborted|panic|noKey|denied|insufficient|invalid|timeout|HTTP [45][0-9]{2}|apiFailure|GError|EXC_|SIGSEGV|memory pressure)"
         return (try? NSRegularExpression(pattern: pattern, options: .caseInsensitive))
             ?? NSRegularExpression()
     }()
@@ -1296,8 +1296,24 @@ enum Routes {
         }
     }
 
+    /// When the last report went out (or started going out). Two "Send a
+    /// report" clicks a moment apart (the error toast and the error card
+    /// both offer one) filed two identical GitHub issues 3 s apart (#74,
+    /// #75). The log can't have changed in a minute, so a repeat inside
+    /// that window answers ok without sending again.
+    nonisolated(unsafe) private static var lastReportAt: Date?
+    private static let lastReportLock = NSLock()
+
     private static func submitLogs() -> HttpResponse {
         guard NetworkPolicy.allows(.diagnostics) else { return .forbidden }
+        lastReportLock.lock()
+        if let last = lastReportAt, Date().timeIntervalSince(last) < 60 {
+            lastReportLock.unlock()
+            FileLogger.log("submitLogs: a report went out \(Int(Date().timeIntervalSince(last))) s ago, not sending a duplicate")
+            return jsonResponse(["ok": true])
+        }
+        lastReportAt = Date()
+        lastReportLock.unlock()
         let tail = bugEventLog()
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
         let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
@@ -1329,6 +1345,10 @@ enum Routes {
             sem.signal()
         }.resume()
         _ = sem.wait(timeout: .now() + 16)
+        if !ok {
+            // A failed send must not block the retry.
+            lastReportLock.lock(); lastReportAt = nil; lastReportLock.unlock()
+        }
         return ok ? jsonResponse(["ok": true]) : .internalServerError
     }
 
