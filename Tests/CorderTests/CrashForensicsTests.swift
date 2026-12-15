@@ -51,6 +51,39 @@ final class CrashForensicsTests: XCTestCase {
         XCTAssertNil(CrashForensics.findReport(in: [dir], since: Date()))
     }
 
+    /// Report #76: the Core ML abort's reason lives in exceptionReason, and a
+    /// compile on another queue is the clue to a race.
+    func testSummarizeLogsExceptionReasonAndOtherQueues() throws {
+        let ips = """
+        {"app_name":"Corder","timestamp":"2026-12-15 10:14:09.00 +0000","app_version":"0.15.144","bug_type":"309"}
+        {"exception":{"type":"EXC_CRASH","signal":"SIGABRT"},\
+        "exceptionReason":{"name":"NSGenericException","type":"objc-exception",\
+        "composed_message":"Failed to add operation to E5 stream. E5RT: MPSGraph tensor shape is missing or has unexpected rank (expected 3, got 0) (2)"},\
+        "faultingThread":1,"threads":[{"queue":"com.apple.main-thread","frames":[]},\
+        {"triggered":true,"queue":"com.apple.coreml.DefaultAsyncPredictionQueue","frames":[]},\
+        {"queue":"com.apple.coreml.MLE5ProgramLibrary.lazyInitQueue","frames":[]},\
+        {"queue":"com.apple.main-thread","frames":[]}],"usedImages":[]}
+        """
+        let lines = try XCTUnwrap(CrashForensics.summarize(ips: ips))
+        XCTAssertTrue(lines.contains("exception NSGenericException: Failed to add operation to E5 stream. E5RT: MPSGraph tensor shape is missing or has unexpected rank (expected 3, got 0) (2)"))
+        XCTAssertTrue(lines.contains("crashed thread 1 (com.apple.coreml.DefaultAsyncPredictionQueue)"))
+        XCTAssertEqual(lines.last, "other queues: com.apple.main-thread, com.apple.coreml.MLE5ProgramLibrary.lazyInitQueue")
+    }
+
+    func testJetsamVerdictFindsTheKilledRun() {
+        let ips = """
+        {"bug_type":"298","timestamp":"2026-12-15 10:20:55.00 +0000"}
+        {"largestProcess":"Corder","processes":[{"name":"WindowServer","pid":150,"rpages":9000},\
+        {"name":"Corder","pid":82614,"rpages":131072,"reason":"vm-pageshortage"},\
+        {"name":"Safari","pid":700,"rpages":100,"reason":"per-process-limit"}]}
+        """
+        let mb = 131_072 * Int(getpagesize()) / 1_048_576
+        XCTAssertEqual(CrashForensics.jetsamVerdict(ips: ips, pid: 82614),
+                       "macOS killed it for memory (vm-pageshortage, \(mb) MB resident, largest process Corder)")
+        XCTAssertNil(CrashForensics.jetsamVerdict(ips: ips, pid: 1234))      // another run
+        XCTAssertNil(CrashForensics.jetsamVerdict(ips: "plain", pid: 82614))
+    }
+
     func testFootprintIsPositive() {
         XCTAssertGreaterThan(CrashForensics.footprintMB(), 0)
     }

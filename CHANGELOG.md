@@ -16,6 +16,14 @@ behaviour, not internal refactors.
 
 ### Fixed
 
+## [0.15.145] - 2026-12-15
+
+### Fixed
+
+- On macOS 27, Corder could quit in the middle of an on-device transcription, most often on Macs with 8 GB of memory. A Core ML fault in macOS 27 took the app down; Corder now runs the speech model in a way that avoids it.
+- A transcription that made Corder quit on several launches in a row no longer starts again on its own at every launch. It shows as failed, and Re-transcribe tries again.
+- A bug report sent after an unexpected quit now also shows the error that caused it, and tells a memory shortage apart from a crash.
+
 ## [0.15.144] - 2026-12-14
 
 ### Fixed

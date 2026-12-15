@@ -13,7 +13,12 @@ enum FileLogger {
     static let rotatedURL: URL = URL(fileURLWithPath: "/tmp/corder.log.1")
     private static let maxBytes: UInt64 = 20 * 1024 * 1024
 
-    private static let queue = DispatchQueue(label: "com.3mpq.corder.logger")
+    private static let queueKey = DispatchSpecificKey<Bool>()
+    private static let queue: DispatchQueue = {
+        let q = DispatchQueue(label: "com.3mpq.corder.logger")
+        q.setSpecific(key: queueKey, value: true)
+        return q
+    }()
     private static var isoFormatter: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -40,6 +45,13 @@ enum FileLogger {
                 handle = nil
             }
         }
+    }
+
+    /// `log`, then wait until the line is written. For a process about to
+    /// die (an uncaught exception), where the async write would be lost.
+    static func logNow(_ message: String, file: String = #fileID, line: Int = #line) {
+        log(message, file: file, line: line)
+        if DispatchQueue.getSpecific(key: queueKey) == nil { queue.sync {} }
     }
 
     /// Runs on `queue`.

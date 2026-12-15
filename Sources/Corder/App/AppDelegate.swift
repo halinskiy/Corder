@@ -31,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // Did the previous run crash? Log macOS's crash report for it
             // (see CrashForensics), then arm the marker for this run.
             CrashForensics.launch(version: "\(ver) (\(build))")
+            CrashForensics.installExceptionLogger()
         }
         // Single-instance guard. THIS instance is the newest (a fresh
         // launch, a Sparkle update, or a CorderRelaunch), so reap any older
@@ -134,6 +135,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { @MainActor in
             if let stuck = try? AppContext.shared.repo.stuckTranscribingMeetingIds() {
                 for id in stuck {
+                    // A transcription that took the app down with it on each
+                    // of its last runs would do it again at every launch
+                    // (report #76: three launches in six minutes, each one
+                    // resuming the same meeting). After an unclean exit with
+                    // the attempts already spent, leave it failed; Re-transcribe
+                    // still works and resets the count on success.
+                    let attempts = (try? AppContext.shared.repo.transcribeAttempts(meetingId: id)) ?? 0
+                    if CrashForensics.previousRunEndedUncleanly, attempts >= 3 {
+                        FileLogger.log("AppDelegate: not auto-resuming \(id), \(attempts) runs ended with the app closing unexpectedly")
+                        TranscriptionErrors.record(meetingId: id,
+                                                   message: "Corder closed unexpectedly during this transcription several times. Click Re-transcribe to try again.")
+                        try? AppContext.shared.repo.setStatus(meetingId: id, status: .failed)
+                        try? AppContext.shared.repo.excludeFromAutoRetry(meetingId: id)
+                        continue
+                    }
                     FileLogger.log("AppDelegate: auto-resuming transcription for \(id) (was stuck on prior launch)")
                     TranscriptionErrors.clear(meetingId: id)
                     await TranscriptionPipeline.shared.enqueue(meetingId: id).value

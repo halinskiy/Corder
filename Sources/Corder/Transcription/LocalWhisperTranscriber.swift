@@ -705,6 +705,11 @@ enum LocalWhisperTranscriber {
             downloadBase: downloadBaseURL,
             modelFolder: modelFolderURL(variant).path,
             computeOptions: compute,
+            // GPU predictions without Core ML's own output allocation: on
+            // macOS 27 that path aborts the app (bug report #76), see
+            // SafeGPUModels.swift.
+            featureExtractor: SafeFeatureExtractor(),
+            audioEncoder: SafeAudioEncoder(),
             verbose: false,
             logLevel: .error,
             prewarm: false,

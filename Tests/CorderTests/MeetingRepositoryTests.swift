@@ -20,6 +20,20 @@ final class MeetingRepositoryTests: XCTestCase {
         XCTAssertEqual(try repo.purgeSegments(where: Hallucinations.isExactHallucination), 0)
     }
 
+    /// The launch crash-loop guard (report #76) reads this counter.
+    func test_transcribeAttempts_countsStartsAndResets() throws {
+        let repo = MeetingRepository(dbq: try freshDB())
+        try repo.insertMeeting(Meeting.fixture(id: "m1"))
+        XCTAssertEqual(try repo.transcribeAttempts(meetingId: "m1"), 0)
+        try repo.incrementTranscribeAttempts(meetingId: "m1")
+        try repo.incrementTranscribeAttempts(meetingId: "m1")
+        try repo.incrementTranscribeAttempts(meetingId: "m1")
+        XCTAssertEqual(try repo.transcribeAttempts(meetingId: "m1"), 3)
+        try repo.resetTranscribeAttempts(meetingId: "m1")
+        XCTAssertEqual(try repo.transcribeAttempts(meetingId: "m1"), 0)
+        XCTAssertEqual(try repo.transcribeAttempts(meetingId: "missing"), 0)
+    }
+
     private func freshDB() throws -> DatabaseQueue {
         let dbq = try DatabaseQueue()
         try Migrations.register().migrate(dbq)

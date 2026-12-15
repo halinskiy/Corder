@@ -579,6 +579,15 @@ struct MeetingRepository {
         }
     }
 
+    /// Consecutive transcribe starts without a success (see
+    /// `incrementTranscribeAttempts`). 0 for an unknown meeting.
+    func transcribeAttempts(meetingId: String) throws -> Int {
+        try dbq.read { db in
+            try Int.fetchOne(db, sql: "SELECT transcribe_attempts FROM meetings WHERE id = ?",
+                             arguments: [meetingId]) ?? 0
+        }
+    }
+
     /// Bump the consecutive-attempt counter at the start of a transcribe.
     func incrementTranscribeAttempts(meetingId: String) throws {
         try dbq.write { db in

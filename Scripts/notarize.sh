@@ -24,7 +24,11 @@ cd "$ROOT"
 # notarytool auth args.
 NOTARY_AUTH=()
 if [ -n "${NOTARY_KEYCHAIN_PROFILE:-}" ]; then
-    NOTARY_AUTH=(--keychain-profile "$NOTARY_KEYCHAIN_PROFILE")
+    # Read the profile from the login keychain only: a locked build keychain
+    # of another project earlier in the search list pops a password dialog
+    # its owner cannot answer (same reason as KEYCHAIN_OPT in build-app.sh).
+    NOTARY_AUTH=(--keychain-profile "$NOTARY_KEYCHAIN_PROFILE"
+                 --keychain "${CORDER_SIGN_KEYCHAIN:-$HOME/Library/Keychains/login.keychain-db}")
 elif [ -n "${NOTARY_API_KEY:-}" ] && [ -n "${NOTARY_KEY_ID:-}" ] && [ -n "${NOTARY_ISSUER:-}" ]; then
     NOTARY_AUTH=(--key "$NOTARY_API_KEY" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER")
 elif [ -n "${NOTARY_APPLE_ID:-}" ] && [ -n "${NOTARY_PASSWORD:-}" ] && [ -n "${NOTARY_TEAM_ID:-}" ]; then
